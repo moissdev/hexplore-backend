@@ -1,0 +1,57 @@
+"""Performance checks (marked slow; run with `pytest -m slow`).
+
+Budgets come from docs/02-tecnico.md §7. The map generator must finish in < 1 s
+(limit 3 s) and runs about five A* searches per map, so a single search on a realistic
+200 x 200 grid has to stay well below that.
+"""
+
+import time
+
+import numpy as np
+import pytest
+
+from hexplore_engine.config import FINE_CELL_M, FINE_N
+from hexplore_engine.noise import fractal_noise
+from hexplore_engine.pathfinding import astar
+
+pytestmark = pytest.mark.slow
+
+ASTAR_SEARCH_LIMIT_S = 0.5  # generous per-search ceiling; typical local value is ~0.1 s
+NOISE_FIELD_LIMIT_S = 0.1  # typical local value is ~0.01 s
+
+
+def realistic_cost_grid(seed: int) -> np.ndarray:
+    """Slope-based cost with 3 % water, similar to what the map generator will build."""
+    elevation = fractal_noise((FINE_N, FINE_N), FINE_CELL_M, 5_000.0, np.random.default_rng(seed))
+    grad_y, grad_x = np.gradient(elevation)
+    slope = np.hypot(grad_y, grad_x)
+    cost = 1.0 + 4.0 * slope / slope.max()
+    cost[elevation <= np.quantile(elevation, 0.03)] = 20.0
+    return cost
+
+
+def best_time(func, repeats: int = 3) -> float:
+    times = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        func()
+        times.append(time.perf_counter() - start)
+    return min(times)
+
+
+def test_noise_field_is_fast() -> None:
+    elapsed = best_time(
+        lambda: fractal_noise((FINE_N, FINE_N), FINE_CELL_M, 5_000.0, np.random.default_rng(0))
+    )
+    assert elapsed < NOISE_FIELD_LIMIT_S
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_astar_search_is_fast_with_existing_roads(seed: int) -> None:
+    cost = realistic_cost_grid(seed)
+    first = astar(cost, (40, 30), (160, 170))
+    assert first is not None
+    for cell in first:
+        cost[cell] = 0.3  # cheap existing road weakens the heuristic: worst realistic case
+    elapsed = best_time(lambda: astar(cost, (30, 160), (170, 40)))
+    assert elapsed < ASTAR_SEARCH_LIMIT_S
