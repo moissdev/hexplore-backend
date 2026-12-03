@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.1 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.2 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -120,6 +120,9 @@ hexplore-frontend/
 ```python
 ENGINE_VERSION = "1.0.0"
 
+# Semillas (5.1)
+SEED_MIN = 0;  SEED_MAX = 2**31 - 1
+
 # Mapa
 MAP_SIZE_M = 20_000
 FINE_CELL_M = 100;  FINE_N = 200          # cuadrícula fina (visual)
@@ -147,6 +150,9 @@ VEG_SPLIT = {"selva": 40, "matorral": 15, "pastizal": 15}   # reparto del resto,
 VALID_RANGES = {"selva": (0.35, 0.45), "matorral": (0.10, 0.20), "pastizal": (0.10, 0.20),
                 "cultivos": (0.15, 0.25), "agua": (0.02, 0.05), "urbana": (0.02, 0.05)}
 MAX_MAP_ATTEMPTS = 20
+
+# Ruido (5.2, paso 1)
+NOISE_OCTAVES = 4;  NOISE_PERSISTENCE = 0.5;  NOISE_LACUNARITY = 2.0
 
 # Modelo
 Q_KG = 30.0
@@ -191,10 +197,10 @@ TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000;  ARCHIVE_SIZE = 50
 
 Trabaja sobre 200 × 200 celdas. Las proporciones se fijan por **cuantiles** (p. ej., «el 3 % de celdas más bajas es agua»), nunca por umbrales fijos.
 
-1. **Campos base:** elevación y humedad con ruido Perlin fractal (4 octavas, persistencia 0.5, escala base de 4–6 km elegida con el RNG). Normalizados a [0, 1].
+1. **Campos base:** elevación y humedad con ruido Perlin fractal (`NOISE_OCTAVES` = 4 octavas, persistencia 0.5, lacunaridad 2.0, escala base de 4–6 km elegida con el RNG). Normalizados a [0, 1].
 2. **Agua:** el `TARGETS["agua"]` de celdas más bajas. Más un cauce: desde una celda alta, descenso por máxima pendiente hasta el borde o un lago; ancho 1 celda.
 3. **Poblados:** `N_TOWNS` centros en el cuantil 30–70 de elevación, fuera del agua, separados ≥ 6 km. Mancha urbana: radio base 1–1.5 km modulado por ruido; se ajusta para que el total urbano se acerque a `TARGETS["urbana"]`.
-4. **Caminos (A*):** costo por celda = 1 + 4·|pendiente local|; agua = 20; celda que ya es camino = 0.3. Se unen los poblados con un árbol de expansión mínima (distancia euclidiana) más una arista extra (la siguiente más corta), y 1–2 caminos desde el poblado más cercano a un borde hasta ese borde. Ancho 1 celda.
+4. **Caminos (A*):** búsqueda con 8 vecinos; el costo de un paso es el costo de la celda destino por la longitud del paso (1 en ortogonal, √2 en diagonal). Costo por celda = 1 + 4·|pendiente local|; agua = 20; celda que ya es camino = 0.3. Se unen los poblados con un árbol de expansión mínima (distancia euclidiana) más una arista extra (la siguiente más corta), y 1–2 caminos desde el poblado más cercano a un borde hasta ese borde. Ancho 1 celda.
 5. **Cultivos:** parcelas rectangulares de 3–8 × 3–8 celdas (300–800 m) colocadas en celdas libres con probabilidad ∝ `exp(−dist_camino / 1500 m) · humedad`, hasta alcanzar `TARGETS["cultivos"]`. La agricultura intensiva se asigna **por grupos**: se agrupan parcelas cercanas (≤ 1 km) y se marcan grupos completos hasta llegar a `intensiva_de_cultivos` del total cultivado.
 6. **Vegetación restante:** por cuantiles de humedad sobre las celdas libres, según `VEG_SPLIT` (más húmedo → selva, intermedio → matorral, más seco → pastizal).
 7. **Suavizado:** filtro de mayoría 3 × 3 solo sobre vegetación (no altera agua, urbana, caminos ni cultivos).
@@ -485,3 +491,6 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D10 | Sin base de datos | El resultado depende solo de la semilla |
 | D11 | Dos repositorios (backend y frontend) | Separación clara de sesiones y despliegues; el contrato de la API es la única dependencia entre ambos |
 | D12 | El frontend obtiene `ENGINE_VERSION` de la API | Actualizar el motor no exige cambios en el frontend |
+| D13 | `uvicorn` como dependencia de desarrollo | El servidor local documentado lo requiere |
+| D14 | Dominio de semilla y parámetros del ruido en `config.py` (lacunaridad 2.0) | Todas las constantes en un solo lugar; la lacunaridad no estaba definida |
+| D15 | A* con 8 vecinos | Caminos más cortos y naturales; menos celdas de camino que con 4 vecinos |

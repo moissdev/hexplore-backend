@@ -44,3 +44,17 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: `fastapi[standard]` (arrastra más paquetes de los necesarios); no incluirlo (el comando documentado no funcionaría tras `pip install -r requirements-dev.txt`).
 - Impacto: `requirements-dev.txt`; `02-tecnico.md` §1 debe agregar `uvicorn` a «Dependencias de desarrollo» (v1.1). Sin cambios de contrato ni de constantes.
 - Aprobada por: Moisés.
+
+## D14 · 2026-12-03 · Dominio de la semilla y parámetros del ruido en `config.py`
+- Contexto: `02-tecnico.md` exige que toda constante numérica viva en `config.py` (§4), pero el dominio de la semilla (§5.1) y los parámetros del ruido (§5.2, paso 1) solo aparecían en el texto. La lacunaridad (multiplicador de frecuencia entre octavas) no estaba definida.
+- Decisión: agregar `SEED_MIN = 0`, `SEED_MAX = 2**31 - 1`, `NOISE_OCTAVES = 4`, `NOISE_PERSISTENCE = 0.5` y `NOISE_LACUNARITY = 2.0` a `config.py` y a §4. Las demás constantes del generador (escala de 4–6 km, costos de caminos) se agregarán en C1.2, donde se usan.
+- Alternativas: dejarlas como literales en `rng.py` y `noise.py` (rompe la regla de un solo lugar para las constantes); otra lacunaridad (2.0 es el valor estándar del ruido fractal).
+- Impacto: `hexplore_engine/config.py`; `02-tecnico.md` §4 y §5.2 (v1.2). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D15 · 2026-12-03 · A* con 8 vecinos
+- Contexto: `02-tecnico.md` §5.2 no definía la conectividad del A* que traza los caminos; afecta su forma y la validación de conectividad entre poblados.
+- Decisión: 8 vecinos. El costo de un paso es el costo de la celda destino por la longitud del paso (1 ortogonal, √2 diagonal). La heurística es la distancia octil por el costo mínimo de la matriz, que es admisible.
+- Alternativas: 4 vecinos (caminos en escalera, más largos y con más celdas de camino, lo que eleva la proporción de `camino`).
+- Impacto: `hexplore_engine/pathfinding.py`; `02-tecnico.md` §5.2 (v1.2). La validación de conectividad de C1.2 debe usar la misma vecindad de 8.
+- Aprobada por: Moisés.
