@@ -1,0 +1,487 @@
+# Hexplore — Especificación técnica (documento canónico)
+
+> **Para Claude:** este documento define **cómo** se construye Hexplore: stack, arquitectura, algoritmos, contrato de la API, frontend, pruebas y despliegue. El modelo del problema (qué se optimiza y por qué) está en `01-propuesta.md`; las reglas de trabajo, en `03-flujo-de-trabajo.md`.
+> - El **contrato de la API (sección 6)** es compartido por las sesiones de backend y frontend. No lo cambies por tu cuenta: propón el cambio, registra la decisión en `docs/DECISIONS.md` y actualiza este documento antes de tocar código. Como backend y frontend viven en **repositorios distintos**, un cambio de contrato se coordina con un *issue* en el otro repositorio (ver `03-flujo-de-trabajo.md` §6).
+> - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
+> - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
+
+**Versión del documento:** 1.1 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+
+---
+
+## 1. Stack
+
+| Capa | Tecnología | Notas |
+|---|---|---|
+| Motor | Python 3.12, NumPy, SciPy | Paquete puro `hexplore_engine`, sin dependencias web |
+| API | FastAPI + Pydantic v2 | Capa delgada sobre el motor |
+| Frontend | Next.js (App Router) + TypeScript + Tailwind CSS | Una sola página |
+| Despliegue | Vercel (dos proyectos: frontend y backend) | Backend con el runtime de Python de Vercel |
+| Pruebas | pytest (backend), Vitest (frontend) | Ver sección 8 |
+| Calidad | ruff (Python), ESLint + `tsc --noEmit` (TS) | |
+
+**Dependencias del backend (producción):** `fastapi`, `numpy`, `scipy`, `pydantic`. Nada más sin autorización.
+**Dependencias de desarrollo:** `pytest`, `httpx` (cliente de pruebas), `ruff`, `uvicorn` (servidor local, D13).
+**No usar:** bibliotecas de ruido (se implementa Perlin propio), bibliotecas de grafos o pathfinding (A* propio, adaptado de *Astarito*), bibliotecas de AG (DEAP, pymoo).
+
+### 1.1 Límites de Vercel relevantes (verificados en dic. 2026)
+
+- Python: paquete de hasta 500 MB sin comprimir (NumPy + SciPy caben).
+- Duración máxima de función en Hobby: 300 s (Hexplore apunta a ≤ 10 s).
+- Respuesta máxima: 4.5 MB (Hexplore envía decenas de KB).
+
+## 2. Arquitectura
+
+```
+Navegador ──► Next.js (Vercel, proyecto frontend)
+                 │  rewrites /api/* ──► FastAPI (Vercel, proyecto backend)
+                 │                          │
+                 │                          └─► hexplore_engine (motor puro)
+                 └─ dibuja mapa (canvas), anima la evolución, muestra resultados
+```
+
+- **Sin estado y sin base de datos.** Todo resultado depende solo de `(seed, ENGINE_VERSION)`.
+- **Ejecución completa + reproducción:** el backend ejecuta el AG entero y devuelve el historial; el frontend lo anima. No hay streaming.
+- **Caché:** como la respuesta es determinista, los endpoints `GET` envían `Cache-Control: public, s-maxage=31536000, immutable`. El frontend incluye `v=<ENGINE_VERSION>` en la URL para invalidar la caché al cambiar el motor.
+- **Mismo origen:** Next.js redirige `/api/:path*` a `BACKEND_URL/api/:path*` (rewrites), así el navegador no necesita CORS.
+- **Versión del motor desde la API:** el frontend **no** escribe `ENGINE_VERSION` a mano; la obtiene de `GET /api/parameters` al cargar y la usa en el parámetro `v`. Así, actualizar el motor no obliga a tocar el repositorio del frontend.
+- **Dos repositorios independientes:** `hexplore-backend` y `hexplore-frontend`, cada uno con su proyecto de Vercel, sus ramas y su bitácora. Lo único que los une es el contrato de la sección 6.
+
+## 3. Estructura de los repositorios
+
+Dos repositorios. Ambos incluyen una copia **idéntica** de los documentos canónicos en `docs/` y su propia bitácora.
+
+### 3.1 `hexplore-backend`
+
+```
+hexplore-backend/
+├── CLAUDE.md                      # Punto de entrada para Claude Code (versión backend)
+├── README.md
+├── docs/
+│   ├── 01-propuesta.md            # Copia canónica (idéntica en ambos repos)
+│   ├── 02-tecnico.md              # Copia canónica
+│   ├── 03-flujo-de-trabajo.md     # Copia canónica
+│   ├── DECISIONS.md               # Registro de decisiones (idéntico en ambos repos)
+│   └── PROGRESS.md                # Bitácora de ESTE repositorio
+├── app.py                         # Entrada FastAPI para Vercel (expone `app`)
+├── requirements.txt               # Dependencias de producción (para Vercel)
+├── requirements-dev.txt
+├── pyproject.toml                 # Config de ruff y pytest
+├── .python-version                # 3.12
+├── hexplore_api/
+│   ├── __init__.py
+│   ├── routes.py                  # Endpoints
+│   └── schemas.py                 # Modelos Pydantic = contrato de la sección 6
+├── hexplore_engine/
+│   ├── __init__.py                # Expone ENGINE_VERSION y funciones públicas
+│   ├── config.py                  # TODAS las constantes (sección 4)
+│   ├── rng.py                     # Derivación de semillas (5.1)
+│   ├── noise.py                   # Ruido Perlin fractal vectorizado
+│   ├── pathfinding.py             # A* sobre cuadrícula con costo
+│   ├── mapgen.py                  # Generador del mapa fino (5.2)
+│   ├── layers.py                  # Cuadrícula de evaluación y capas derivadas (5.3)
+│   ├── model.py                   # Modelo de producción y métricas (5.4)
+│   ├── fitness.py                 # Violación, aptitud, comparador de Deb (5.5)
+│   ├── ga.py                      # Algoritmo genético (5.6)
+│   ├── selection.py               # Top 3 distintos (5.7)
+│   ├── baselines.py               # Búsqueda aleatoria y heurística voraz (5.8)
+│   └── serialize.py               # Conversión a dicts del contrato + base64
+├── scripts/
+│   ├── benchmark.py               # Mide tiempos contra la sección 7
+│   └── run_experiments.py         # Evaluación experimental (sección 9)
+├── results/                       # Salidas de los experimentos (versionadas)
+└── tests/
+```
+
+### 3.2 `hexplore-frontend`
+
+```
+hexplore-frontend/
+├── CLAUDE.md                      # Punto de entrada para Claude Code (versión frontend)
+├── README.md
+├── docs/                          # Mismas copias canónicas + PROGRESS.md propio
+├── .env.example                   # BACKEND_URL=http://localhost:8000
+├── .nvmrc                         # 24.11.0
+├── next.config.ts                 # rewrites /api/* -> BACKEND_URL
+├── app/ (layout.tsx, page.tsx, globals.css)
+├── components/                    # Ver sección 10.2
+├── lib/ (api.ts, types.ts, decode.ts, palette.ts, labels.ts, playback.ts)
+└── tests/
+```
+
+### 3.3 Desarrollo local
+
+- Backend: `uvicorn app:app --reload --port 8000` desde la raíz de `hexplore-backend`.
+- Frontend: `.env.local` con `BACKEND_URL=http://localhost:8000` y `npm run dev` desde la raíz de `hexplore-frontend`.
+- Mientras el backend no exista, el frontend puede trabajar con **respuestas de ejemplo** guardadas en `tests/fixtures/` que siguen exactamente la sección 6.
+
+## 4. Constantes canónicas (`config.py`)
+
+```python
+ENGINE_VERSION = "1.0.0"
+
+# Mapa
+MAP_SIZE_M = 20_000
+FINE_CELL_M = 100;  FINE_N = 200          # cuadrícula fina (visual)
+EVAL_CELL_M = 200;  EVAL_N = 100          # cuadrícula de evaluación
+EVAL_FACTOR = 2                           # 2x2 celdas finas por celda de evaluación
+N_TOWNS = 3
+
+# Zonas: código -> (clave, potencial, riesgo, prohibida)
+ZONES = {
+    0: ("selva",        1.0, 0.0, False),
+    1: ("matorral",     0.6, 0.0, False),
+    2: ("cultivo_bajo", 0.5, 0.0, False),
+    3: ("intensiva",    0.7, 1.0, False),
+    4: ("pastizal",     0.2, 0.0, False),
+    5: ("urbana",       0.1, 0.0, True),
+    6: ("agua",         0.0, 0.0, True),
+    7: ("camino",       0.0, 0.0, True),
+}
+RISK_BUFFER_M = 1_000;  RISK_BUFFER_VALUE = 0.5
+URBAN_SAFETY_M = 500
+
+# Objetivos de proporción del generador (fracción del mapa) y rangos válidos
+TARGETS = {"agua": 0.03, "urbana": 0.035, "cultivos": 0.20, "intensiva_de_cultivos": 0.40}
+VEG_SPLIT = {"selva": 40, "matorral": 15, "pastizal": 15}   # reparto del resto, proporcional
+VALID_RANGES = {"selva": (0.35, 0.45), "matorral": (0.10, 0.20), "pastizal": (0.10, 0.20),
+                "cultivos": (0.15, 0.25), "agua": (0.02, 0.05), "urbana": (0.02, 0.05)}
+MAX_MAP_ATTEMPTS = 20
+
+# Modelo
+Q_KG = 30.0
+K_MAX_KG_PER_EVAL_CELL = 0.6              # = 0.15 kg/ha
+LAMBDA_M = 2_000;  R_M = 6_000
+PRICE_MXN_KG = 50.0
+COST_HIVE_MXN = 850.0
+COST_APIARY_MXN = 5_000.0
+
+# Objetivos y restricciones
+S_MAX = 0.20
+D_REF_M = 2_000
+W_PROFIT, W_EXPOSURE, W_ACCESS, W_COMPETITION = 0.55, 0.20, 0.15, 0.10
+
+# AG
+N_MAX = 12;  C_MAX = 60
+POP_SIZE = 100;  MAX_GENERATIONS = 300;  PATIENCE = 50;  IMPROVEMENT_EPS = 1e-6
+P_CROSSOVER = 0.9;  BLX_ALPHA = 0.5
+SIGMA_XY_M = 500.0;  SIGMA_HIVES = 3.0     # prob. de mutación por gen = 1/36
+P_SWITCH_OFF = 0.05;  P_SWITCH_ON = 0.05
+INIT_ACTIVE_RANGE = (2, 8);  INIT_HIVES_RANGE = (10, 40)
+TOURNAMENT_K = 3;  ELITE = 2
+TIMEOUT_S = 25.0
+EVAL_BUDGET = 30_000                       # para experimentos y referencias
+
+# Selección de los tres mejores
+TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000;  ARCHIVE_SIZE = 50
+```
+
+## 5. Algoritmos del motor
+
+### 5.1 Semillas y reproducibilidad (`rng.py`)
+
+- Dominio de la semilla: entero en `[0, 2^31 − 1]`.
+- Generador del mapa, intento `a` (0, 1, 2…): `np.random.default_rng(np.random.SeedSequence([seed, 0, a]))`.
+- AG en uso normal: `np.random.default_rng(np.random.SeedSequence([seed, 1]))`.
+- AG en modo experimental, corrida `k`: `SeedSequence([seed, 1, k])`.
+- Referencias (aleatoria, voraz): `SeedSequence([seed, 2, k])`.
+- **Prohibido** usar `np.random` global, `random` de la biblioteca estándar u horas del sistema dentro del motor.
+
+### 5.2 Generador del mapa fino (`mapgen.py`)
+
+Trabaja sobre 200 × 200 celdas. Las proporciones se fijan por **cuantiles** (p. ej., «el 3 % de celdas más bajas es agua»), nunca por umbrales fijos.
+
+1. **Campos base:** elevación y humedad con ruido Perlin fractal (4 octavas, persistencia 0.5, escala base de 4–6 km elegida con el RNG). Normalizados a [0, 1].
+2. **Agua:** el `TARGETS["agua"]` de celdas más bajas. Más un cauce: desde una celda alta, descenso por máxima pendiente hasta el borde o un lago; ancho 1 celda.
+3. **Poblados:** `N_TOWNS` centros en el cuantil 30–70 de elevación, fuera del agua, separados ≥ 6 km. Mancha urbana: radio base 1–1.5 km modulado por ruido; se ajusta para que el total urbano se acerque a `TARGETS["urbana"]`.
+4. **Caminos (A*):** costo por celda = 1 + 4·|pendiente local|; agua = 20; celda que ya es camino = 0.3. Se unen los poblados con un árbol de expansión mínima (distancia euclidiana) más una arista extra (la siguiente más corta), y 1–2 caminos desde el poblado más cercano a un borde hasta ese borde. Ancho 1 celda.
+5. **Cultivos:** parcelas rectangulares de 3–8 × 3–8 celdas (300–800 m) colocadas en celdas libres con probabilidad ∝ `exp(−dist_camino / 1500 m) · humedad`, hasta alcanzar `TARGETS["cultivos"]`. La agricultura intensiva se asigna **por grupos**: se agrupan parcelas cercanas (≤ 1 km) y se marcan grupos completos hasta llegar a `intensiva_de_cultivos` del total cultivado.
+6. **Vegetación restante:** por cuantiles de humedad sobre las celdas libres, según `VEG_SPLIT` (más húmedo → selva, intermedio → matorral, más seco → pastizal).
+7. **Suavizado:** filtro de mayoría 3 × 3 solo sobre vegetación (no altera agua, urbana, caminos ni cultivos).
+8. **Validación** (si falla cualquiera, se reintenta con el intento siguiente; tras `MAX_MAP_ATTEMPTS` se lanza error):
+   - todos los poblados conectados por caminos;
+   - proporciones dentro de `VALID_RANGES`;
+   - existe al menos una celda de selva a ≤ 2 km de agricultura intensiva;
+   - existe al menos una celda de selva a ≥ 3 km de cualquier camino.
+
+Salida: matriz `uint8` 200 × 200 con códigos de zona, lista de poblados, proporciones e intentos usados.
+
+### 5.3 Cuadrícula de evaluación y capas (`layers.py`)
+
+Calculadas una vez por mapa, sobre 100 × 100 celdas de 200 m:
+
+| Capa | Cálculo |
+|---|---|
+| `potential` | Promedio del potencial de las 2 × 2 celdas finas |
+| `risk` | Riesgo por celda fina (1 intensiva; 0.5 si está a ≤ 1 km de intensiva; 0 si no), luego promedio 2 × 2 |
+| `prohibited` | Verdadero si **alguna** celda fina es prohibida o está a < 500 m de zona urbana |
+| `capacity` | `potential · K_MAX_KG_PER_EVAL_CELL` |
+| `road_dist_m` | Transformada de distancia euclidiana (SciPy) a la celda de camino más cercana, en metros |
+| `kernel` | Matriz 61 × 61: `w(d) = exp(−d/λ)` si `d ≤ R`, si no 0; `d` entre centros de celda |
+| `denominator` | `fftconvolve(potential, kernel, mode="same")`: `Σ w·p` para un apiario en cada celda (relleno con ceros = no se pecorea fuera del mapa) |
+| `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` |
+
+### 5.4 Modelo de producción (`model.py`)
+
+Para cada apiario activo `i` en la celda `(ci, cj)` con `n_i` colmenas (redondeadas):
+
+1. Ventana del kernel recortada a los bordes del mapa.
+2. `D_i = n_i · Q · kernel_ventana · potential_ventana / denominator[ci, cj]` (si el denominador es 0, el apiario no produce).
+3. Acumular `T += D_i` y el conteo `k_c += (D_i > 0)`.
+4. `f = min(1, capacity / T)` (con `f = 1` donde `T = 0`).
+5. `P_i = D_i · f`; miel del apiario = `P_i.sum()`.
+
+Métricas según `01-propuesta.md`, sección 7. La posición continua se reporta tal cual; para la producción se usa el centro de la celda de evaluación.
+
+Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No** recalcular capas ni kernel por evaluación.
+
+### 5.5 Aptitud y comparador (`fitness.py`)
+
+- `decode(chromosome) -> list[Apiary]` (solo activos: `round(hives) ≥ 1`).
+- `violation` y `fitness` según `01-propuesta.md`, sección 8. Sin apiarios activos: `fitness = 0`, `violation = 0`.
+- `deb_better(a, b) -> bool` con las tres reglas de Deb.
+- Clave de orden total: `(feasible, −violation, fitness)` descendente.
+
+### 5.6 Algoritmo genético (`ga.py`)
+
+- **Inicialización:** cada individuo activa un número uniforme de ranuras en `INIT_ACTIVE_RANGE`; posiciones en celdas de evaluación **no prohibidas** elegidas al azar, más un desplazamiento uniforme dentro de la celda; colmenas uniformes en `INIT_HIVES_RANGE`. Ranuras inactivas: posición al azar y colmenas uniformes en [0, 0.49].
+- **Selección:** torneo de tamaño 3 con `deb_better`.
+- **Cruce** (prob. 0.9): primero se **alinean** las ranuras del segundo padre con las del primero por cercanía (emparejamiento voraz por distancia, activas primero); luego BLX-α (α = 0.5) gen a gen.
+- **Mutación:** por gen con prob. 1/36: gaussiana (σ = 500 m en coordenadas, σ = 3 en colmenas). Por individuo: con prob. 0.05 se *apaga* una ranura activa al azar (colmenas → 0); con prob. 0.05 se *enciende* una inactiva en una celda no prohibida al azar con colmenas en `INIT_HIVES_RANGE`.
+- **Reparación:** recortar `x, y` a `[0, MAP_SIZE_M − 1e-6]` y colmenas a `[0, C_MAX]`.
+- **Reemplazo:** generacional con élite de 2.
+- **Paro:** `MAX_GENERATIONS`, o `PATIENCE` generaciones sin que el mejor (según Deb) mejore más de `IMPROVEMENT_EPS`, o `TIMEOUT_S` (se devuelve lo mejor encontrado con `stop_reason = "timeout"`).
+- **Historial por generación:** aptitud mejor/promedio/peor, proporción de factibles y, **solo cuando cambia el mejor**, sus apiarios.
+- **Archivo:** se conservan hasta `ARCHIVE_SIZE` mejores individuos únicos vistos en toda la corrida (para el top 3).
+
+### 5.7 Tres mejores distintos (`selection.py`)
+
+Del archivo ordenado por Deb, se toma el primero y luego cada siguiente que **no** sea duplicado de uno ya elegido. Duplicado = mismo número de apiarios activos y, tras emparejar por cercanía, cada apiario a < 1 000 m de su equivalente. Si no hay 3 distintos, se devuelven los que haya.
+
+### 5.8 Referencias (`baselines.py`, solo para experimentos)
+
+- **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización y conserva el mejor según Deb.
+- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada 4 celdas. En cada paso evalúa agregar un apiario de 20 colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
+
+## 6. Contrato de la API (compartido backend ↔ frontend)
+
+Base: `/api`. Todas las respuestas son JSON en UTF-8. Las claves van en `snake_case`. Las coordenadas están en metros con el sistema de `01-propuesta.md`, sección 4.
+
+**Codificación de rejillas:** `{"width", "height", "encoding": "base64-uint8-rowmajor", "data": "<base64>"}`. Fila 0 = norte (arriba). Índice = `fila * width + columna`.
+
+### 6.1 `GET /api/health`
+
+```json
+{ "status": "ok", "engine_version": "1.0.0" }
+```
+
+### 6.2 `GET /api/parameters`
+
+Valores que la interfaz muestra en modo de solo lectura. Las **etiquetas y textos de ayuda los define el frontend** (sección 10.4); el backend solo entrega claves y valores.
+
+```json
+{
+  "engine_version": "1.0.0",
+  "visible": {
+    "price_mxn_kg": 50, "cost_hive_mxn": 850, "cost_apiary_mxn": 5000,
+    "q_kg": 30, "k_max_kg_ha": 0.15, "lambda_km": 2, "r_km": 6
+  },
+  "internal": {
+    "map_size_m": 20000, "fine_cell_m": 100, "eval_cell_m": 200,
+    "s_max": 0.2, "urban_safety_m": 500, "risk_buffer_m": 1000,
+    "weights": { "profit": 0.55, "exposure": 0.2, "access": 0.15, "competition": 0.1 },
+    "n_max": 12, "c_max": 60, "pop_size": 100, "max_generations": 300, "patience": 50
+  }
+}
+```
+
+### 6.3 `GET /api/map?seed={int}&v={engine_version}`
+
+```json
+{
+  "seed": 4821,
+  "engine_version": "1.0.0",
+  "grid": { "width": 200, "height": 200, "cell_m": 100,
+            "encoding": "base64-uint8-rowmajor", "data": "<base64>" },
+  "zones": [ { "code": 0, "key": "selva" }, { "code": 1, "key": "matorral" } ],
+  "towns": [ { "x_m": 4100.0, "y_m": 15100.0 } ],
+  "stats": { "proportions": { "selva": 0.41, "matorral": 0.14, "pastizal": 0.15,
+                              "cultivo_bajo": 0.12, "intensiva": 0.08,
+                              "agua": 0.03, "urbana": 0.035, "camino": 0.015 },
+             "attempts": 1 }
+}
+```
+
+### 6.4 `GET /api/run?seed={int}&v={engine_version}`
+
+Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa (el frontend ya lo pidió).
+
+```json
+{
+  "seed": 4821,
+  "engine_version": "1.0.0",
+  "summary": { "generations_run": 187, "stop_reason": "patience",
+               "elapsed_ms": 4870, "evaluations": 18800 },
+  "history": {
+    "generation":     [0, 1, 2],
+    "best":           [0.31, 0.35, 0.36],
+    "mean":           [0.12, 0.16, 0.19],
+    "worst":          [0.00, 0.01, 0.03],
+    "feasible_ratio": [0.22, 0.31, 0.38],
+    "best_changes": [
+      { "generation": 0, "apiaries": [ { "x_m": 8400.0, "y_m": 12600.0, "hives": 24 } ] }
+    ]
+  },
+  "top": [
+    {
+      "rank": 1,
+      "feasible": true,
+      "fitness": 0.781,
+      "violation": 0.0,
+      "metrics": {
+        "net_profit_mxn": 26200.0, "honey_kg": 3200.0,
+        "active_apiaries": 5, "total_hives": 128,
+        "exposure": 0.06, "access_distance_m": 460.0,
+        "competition": 0.05, "overload": 0.14
+      },
+      "apiaries": [
+        { "id": "A1", "x_m": 15000.0, "y_m": 1500.0, "eval_cell": { "row": 7, "col": 75 },
+          "hives": 34, "honey_kg": 850.0, "exposure": 0.02,
+          "road_distance_m": 300.0, "shared_ratio": 0.12 }
+      ],
+      "heatmap": { "width": 100, "height": 100, "encoding": "base64-uint8-rowmajor",
+                   "data": "<base64>", "scale_max": 1.8 }
+    }
+  ]
+}
+```
+
+- `stop_reason ∈ {"patience", "max_generations", "timeout"}`.
+- `heatmap`: intensidad `T_c / K_c` cuantizada a 0–255 entre 0 y `scale_max` (celdas con `K_c = 0` valen 0).
+- `shared_ratio`: fracción de la miel del apiario que proviene de celdas con `k_c ≥ 2`.
+- Los IDs de apiario (`A1`, `A2`…) se asignan en orden de mayor a menor número de colmenas.
+
+### 6.5 Errores y encabezados
+
+- Semilla fuera de rango o no entera → `422` (validación estándar de FastAPI).
+- Mapa imposible tras `MAX_MAP_ATTEMPTS` → `500` con `{"error": {"code": "MAP_GENERATION_FAILED", "message": "..."}}`.
+- Cualquier otro error → `500` con `{"error": {"code": "INTERNAL_ERROR", "message": "..."}}`; nunca se envían trazas al cliente.
+- Respuestas `200` de `/map` y `/run`: `Cache-Control: public, s-maxage=31536000, immutable`.
+
+## 7. Presupuestos de desempeño
+
+| Etapa | Objetivo | Límite |
+|---|---|---|
+| `GET /api/map` (generación) | < 1 s | 3 s |
+| `GET /api/run` (AG completo) | ~5 s | 10 s objetivo; 25 s corte (devuelve lo mejor) |
+| Dibujo del mapa (frontend) | < 100 ms | — |
+| Animación de la evolución | 60 cuadros/s | Solo se redibujan marcadores y gráficas |
+
+Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`).
+
+## 8. Estrategia de pruebas
+
+### 8.1 Backend (pytest)
+
+| Tipo | Qué verifica |
+|---|---|
+| Unitarias | Ruido determinista por semilla; A* encuentra camino y evita agua cuando hay alternativa; cuantiles producen las proporciones objetivo; agregación 2 × 2 correcta; kernel con `w(0) = 1` y `0` más allá de R |
+| Invariantes del modelo | `M ≤ Σ K_c`; `M ≤ Q · Σ n_i`; `competencia ≤ sobrecarga`; sobrecarga 0 con un apiario pequeño; sin apiarios → aptitud 0 |
+| Comparador de Deb | Las tres reglas, con casos construidos a mano |
+| Operadores del AG | Cruce, mutación y reparación mantienen los dominios; alineación de ranuras empareja por cercanía |
+| **Calibración** | Mapa homogéneo de selva (p = 1): óptimo de un apiario aislado = 34 ± 2 colmenas, ~25 kg/colmena, sobrecarga ~0.16 (tabla de `01-propuesta.md` §9.3). Pastizal (p = 0.2): ningún tamaño es rentable |
+| **Determinismo** | Misma semilla → mismo mapa (hash de bytes) y mismo `/run` (hash del JSON sin `elapsed_ms`); semillas distintas → mapas distintos |
+| Validación del generador | 50 semillas: todas pasan la validación en ≤ `MAX_MAP_ATTEMPTS` |
+| Contrato de la API | `TestClient`: formas de respuesta = sección 6, códigos 200/422, encabezado `Cache-Control` |
+| Desempeño (marcadas `slow`) | `/run` completo dentro del presupuesto en la máquina local |
+
+Regla: ningún commit del motor sin `pytest -m "not slow"` en verde.
+
+### 8.2 Frontend (Vitest)
+
+- `decode.ts`: base64 → `Uint8Array` con forma correcta.
+- `playback.ts`: el reductor de reproducción (play, pausa, ir a generación, velocidad) respeta los límites.
+- Tipos de `lib/types.ts` alineados con la sección 6 (revisión manual al cambiar el contrato).
+- `tsc --noEmit` y ESLint sin errores antes de cada commit.
+
+## 9. Evaluación experimental (`scripts/run_experiments.py`)
+
+Se ejecuta **localmente**. Semillas de mapa 1001–1010; 30 corridas por método y mapa; métodos: AG, aleatoria y voraz, con presupuesto `EVAL_BUDGET`. Salidas: `results/experiments.csv` (una fila por corrida) y `results/summary.md` (tabla por mapa y global con las métricas de `01-propuesta.md` §11).
+
+## 10. Frontend
+
+### 10.1 Flujo de la página
+
+1. Al cargar: `GET /api/parameters` (guarda `engine_version` para el parámetro `v`) y una semilla aleatoria.
+2. **Generar mapa:** `GET /api/map` → dibuja zonas en el canvas.
+3. **Ejecutar algoritmo:** `GET /api/run` → indicador de carga → reproducción animada desde la generación 0.
+4. Pestañas *Mejor 1/2/3* y capas *Zonas / Calor de pecoreo* una vez terminada (o pausada) la reproducción.
+
+### 10.2 Componentes
+
+`Header` (wordmark Hexplore en dos tonos) · `ConfigPanel` (semilla + botón aleatorio + parámetros de solo lectura) · `MapCanvas` (canvas de zonas o calor + capa SVG de apiarios con radio de 2 km) · `SolutionTabs` · `ResultsPanel` (indicadores + `ApiaryTable`) · `EvolutionChart` (SVG propio: mejor, promedio, peor y marcador de generación) · `PlaybackControls` (reproducir/pausar, barra de generación, velocidad 1×/2×/4×).
+
+### 10.3 Paleta y tipografía
+
+| Uso | Color |
+|---|---|
+| Fondo | `#F7F5EF` |
+| Paneles / borde | `#FFFFFF` / `#E4E0D6` |
+| Texto principal / secundario | `#1F1D18` / `#5E5A50` |
+| Acento (botón principal, línea «mejor», «plore») | `#B45309` |
+| «Hex» del wordmark | `#8A3F06` |
+| Marcador de apiario | `#F2B544` sobre `#1F1D18` |
+
+Zonas (código → color): 0 `#2F6B3A` · 1 `#7E9B4E` · 2 `#C9D88A` · 3 `#E0913A` · 4 `#E9DFB8` · 5 `#9A968C` · 6 `#5B9BD5` · 7 `#4A4740`.
+Tipografía: Inter (texto) y Space Grotesk (títulos y cifras), con `next/font`.
+
+### 10.4 Etiquetas (interfaz en español)
+
+| Clave | Etiqueta | Texto de ayuda |
+|---|---|---|
+| `seed` | Semilla del mapa | Mismo número, mismo mapa y mismo resultado |
+| `price_mxn_kg` | Precio de la miel (MXN/kg) | Precio de venta a granel |
+| `cost_hive_mxn` | Costo por colmena (MXN/temporada) | Manejo, alimentación y medicamentos |
+| `cost_apiary_mxn` | Costo por apiario (MXN/temporada) | Terreno, instalación y traslados |
+| `q_kg` | Producción máxima por colmena (kg) | Si la floración no la limita |
+| `k_max_kg_ha` | Miel disponible por hectárea (kg) | En vegetación de máximo potencial |
+| `lambda_km` | Distancia típica de pecoreo (km) | Donde ocurre la mayoría de los vuelos |
+| `r_km` | Distancia máxima de pecoreo (km) | Más allá, no se cuenta aporte |
+
+Zonas: Vegetación nativa · Matorral · Cultivo de bajo insumo · Agricultura intensiva · Pastizal · Zona urbana · Agua · Camino.
+
+### 10.5 Accesibilidad y estilo
+
+Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles ≥ 44 px; el mapa con `role="img"` y descripción; la página funciona en móvil (paneles apilados). Sin emojis, sin degradados decorativos.
+
+## 11. Despliegue
+
+- **Backend (`hexplore-backend` → https://hexplore-backend.vercel.app):** Vercel detecta FastAPI en `app.py`; `requirements.txt` con versiones fijadas; Python 3.12.
+- **Frontend (`hexplore-frontend` → https://hexplore-frontend.vercel.app):** variable de entorno `BACKEND_URL=https://hexplore-backend.vercel.app` (en Preview puede apuntar a la URL de vista previa del backend); `next.config.ts` con `rewrites` de `/api/:path*` a `${BACKEND_URL}/api/:path*`.
+- **Orden de despliegue ante un cambio de contrato:** primero el backend, con cambios compatibles hacia atrás (campos nuevos, nunca quitar ni renombrar); después el frontend.
+- Ramas en cada repositorio: `main` = producción; `develop` = vista previa. Ver `03-flujo-de-trabajo.md`.
+- Antes de una presentación: abrir la app una vez para evitar el arranque en frío y precargar las semillas de demostración.
+
+## 12. Convenciones de código
+
+- Identificadores, nombres de archivos y mensajes de commit **en inglés**; textos de la interfaz y documentación **en español**.
+- Python: tipado con anotaciones, docstrings breves, funciones puras en el motor (sin E/S ni variables globales mutables).
+- Todas las cantidades con unidad en el nombre cuando no sea obvia (`road_distance_m`, `honey_kg`).
+- TypeScript estricto (`"strict": true`).
+
+## 13. Registro de decisiones técnicas (resumen)
+
+| # | Decisión | Razón |
+|---|---|---|
+| D1 | Ejecución completa + reproducción (sin streaming) | Corrida corta; permite pausar y retroceder al presentar; funciona en cualquier hosting; habilita caché |
+| D2 | Doble resolución (100 m visual, 200 m evaluación) | Contornos detallados sin cuadruplicar el costo (≈5 s frente a ≈18 s medidos) |
+| D3 | Proporciones por cuantiles | Cualquier semilla respeta exactamente las proporciones |
+| D4 | Semilla única deriva mapa y AG | Reproducibilidad total; facilita demostración y pruebas |
+| D5 | Reglas de Deb + aptitud ponderada | La prioridad de la factibilidad no depende de los pesos |
+| D6 | `B_ref` = beneficio potencial del mapa | Escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban) |
+| D7 | Aptitud 0 sin apiarios activos | Evita premiar la solución vacía |
+| D8 | Motor puro separado de la API | Pruebas sencillas y experimentos locales |
+| D9 | Dos proyectos Vercel + rewrites | Mismo origen sin CORS |
+| D10 | Sin base de datos | El resultado depende solo de la semilla |
+| D11 | Dos repositorios (backend y frontend) | Separación clara de sesiones y despliegues; el contrato de la API es la única dependencia entre ambos |
+| D12 | El frontend obtiene `ENGINE_VERSION` de la API | Actualizar el motor no exige cambios en el frontend |
