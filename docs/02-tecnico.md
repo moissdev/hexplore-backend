@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.9 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.10 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -194,6 +194,9 @@ GREEDY_GRID_STEP = 4;  GREEDY_START_HIVES = 20;  GREEDY_HIVES_STEP = 5
 
 # Selección de los tres mejores
 TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000
+
+# Respuesta de /api/run (D23)
+HEATMAP_SCALE_MAX = 2.0
 ```
 
 ## 5. Algoritmos del motor
@@ -300,7 +303,7 @@ Base: `/api`. Todas las respuestas son JSON en UTF-8. Las claves van en `snake_c
 
 ### 6.2 `GET /api/parameters`
 
-Valores que la interfaz muestra en modo de solo lectura. Las **etiquetas y textos de ayuda los define el frontend** (sección 10.4); el backend solo entrega claves y valores.
+Valores que la interfaz muestra en modo de solo lectura. Salen de `config.py`: `k_max_kg_ha = K_MAX_KG_PER_EVAL_CELL / 4 ha`, `lambda_km` y `r_km` = metros / 1000. Sin `Cache-Control` inmutable (D23). Las **etiquetas y textos de ayuda los define el frontend** (sección 10.4); el backend solo entrega claves y valores.
 
 ```json
 {
@@ -382,9 +385,13 @@ Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa 
 ```
 
 - `stop_reason ∈ {"patience", "max_generations", "timeout"}`.
-- `heatmap`: intensidad `T_c / K_c` cuantizada a 0–255 entre 0 y `scale_max` (celdas con `K_c = 0` valen 0).
+- `elapsed_ms`: tiempo total del motor en la petición (mapa, capas, `B_alc` y AG) (D23).
+- `fitness` no está acotada a 1 (D22); la curva `best` puede bajar una vez, cuando el mejor pasa de infactible a factible (D20).
+- `heatmap`: intensidad `T_c / K_c` cuantizada a 0–255 entre 0 y `scale_max` (celdas con `K_c = 0` valen 0). `scale_max = HEATMAP_SCALE_MAX` (2.0) en todas las soluciones: los valores mayores se saturan y 1.0 (demanda = floración) queda en 127–128 (D23).
 - `shared_ratio`: fracción de la miel del apiario que proviene de celdas con `k_c ≥ 2`.
-- Los IDs de apiario (`A1`, `A2`…) se asignan en orden de mayor a menor número de colmenas.
+- Los IDs de apiario (`A1`, `A2`…) se asignan en orden de mayor a menor número de colmenas; en empate, por miel de mayor a menor y después por posición (`x_m`, `y_m`) (D23).
+- Precisión (D23): aptitud, violación, fracciones e historial con 4 decimales; metros, kg y MXN con 1 decimal.
+- El backend reutiliza en memoria el mapa, las capas y `B_alc` de las últimas 16 semillas (parámetro de operación de la API, D23).
 
 ### 6.5 Errores y encabezados
 
@@ -520,3 +527,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D20 | Detalles de operadores, historial, conteos y top 3 del AG | Resolver ambigüedades de §5.6–5.7 |
 | D21 | Top 3 elegido entre todos los individuos únicos; se elimina `ARCHIVE_SIZE` | Con 50 entradas, la población convergida dejaba una sola configuración distinta |
 | D22 | La aptitud normaliza el beneficio con `B_alc` (beneficio alcanzable estimado), sin tope | `B_ref` era ~5 veces lo alcanzable y la aptitud premiaba soluciones diminutas; con `B_alc` el AG supera a la aleatoria y a la voraz en 11 de 11 mapas |
+| D23 | Detalles de `/api/run` y `/api/parameters`: `elapsed_ms` total, desempate de IDs, `scale_max` fijo 2.0, precisión, caché de 16 mapas | Resolver ambigüedades de §6.2 y §6.4 |
