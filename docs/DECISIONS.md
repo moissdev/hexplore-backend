@@ -82,3 +82,10 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: responder 422 si `v` no coincide (frágil durante un despliegue); marcar como camino toda celda de evaluación con alguna celda fina de camino y aplicar la transformada de distancia (exagera la cercanía hasta 100 m).
 - Impacto: `hexplore_engine/layers.py`, `hexplore_api/routes.py`; `02-tecnico.md` §5.3 y §6.3 (v1.4). Sin cambios en la forma de las respuestas.
 - Aprobada por: Moisés.
+
+## D18 · 2026-12-05 · Dependencias de producción también en `pyproject.toml`
+- Contexto: al desplegar M1, la función de Vercel fallaba con `ModuleNotFoundError: No module named 'fastapi'`. Cuando existe `pyproject.toml`, Vercel instala las dependencias de su sección `[project]` e ignora `requirements.txt`; el `pyproject.toml` (creado para configurar ruff y pytest) no las declaraba.
+- Decisión: declarar en `[project].dependencies` de `pyproject.toml` las mismas dependencias fijadas de `requirements.txt` (`fastapi`, `numpy`, `scipy`, `pydantic`) y agregar `tests/test_dependencies.py`, que falla si ambos archivos difieren. La instalación local no cambia (`pip install -r requirements-dev.txt`).
+- Alternativas: usar `pyproject.toml` como única fuente y eliminar `requirements*.txt` (cambia comandos de instalación, README y flujo documentado); quitar la sección `[project]` para que Vercel use `requirements.txt` (depende de un comportamiento no documentado).
+- Impacto: `pyproject.toml`, `tests/test_dependencies.py`; `02-tecnico.md` §3.1, §11 y §13 (v1.5). Sin cambios de contrato ni de constantes. El Framework Preset del proyecto de Vercel quedó en «FastAPI» (cambio hecho por Moisés).
+- Aprobada por: Moisés.

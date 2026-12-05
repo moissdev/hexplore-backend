@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.4 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.5 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -64,9 +64,9 @@ hexplore-backend/
 │   ├── DECISIONS.md               # Registro de decisiones (idéntico en ambos repos)
 │   └── PROGRESS.md                # Bitácora de ESTE repositorio
 ├── app.py                         # Entrada FastAPI para Vercel (expone `app`)
-├── requirements.txt               # Dependencias de producción (para Vercel)
+├── requirements.txt               # Dependencias de producción (instalación local; idénticas a pyproject.toml)
 ├── requirements-dev.txt
-├── pyproject.toml                 # Config de ruff y pytest
+├── pyproject.toml                 # Dependencias de producción que instala Vercel (D18) y config de ruff y pytest
 ├── .python-version                # 3.12
 ├── hexplore_api/
 │   ├── __init__.py
@@ -475,7 +475,7 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 
 ## 11. Despliegue
 
-- **Backend (`hexplore-backend` → https://hexplore-backend.vercel.app):** Vercel detecta FastAPI en `app.py`; `requirements.txt` con versiones fijadas; Python 3.12.
+- **Backend (`hexplore-backend` → https://hexplore-backend.vercel.app):** Framework Preset de Vercel = FastAPI, que sirve el objeto `app` de `app.py`; Python 3.12 (`.python-version`). Vercel instala las dependencias desde `[project].dependencies` de `pyproject.toml` (si existe, ignora `requirements.txt`), así que ahí van fijadas las de producción, idénticas a `requirements.txt` (D18; lo verifica `tests/test_dependencies.py`).
 - **Frontend (`hexplore-frontend` → https://hexplore-frontend.vercel.app):** variable de entorno `BACKEND_URL=https://hexplore-backend.vercel.app` (en Preview puede apuntar a la URL de vista previa del backend); `next.config.ts` con `rewrites` de `/api/:path*` a `${BACKEND_URL}/api/:path*`.
 - **Orden de despliegue ante un cambio de contrato:** primero el backend, con cambios compatibles hacia atrás (campos nuevos, nunca quitar ni renombrar); después el frontend.
 - Ramas en cada repositorio: `main` = producción; `develop` = vista previa. Ver `03-flujo-de-trabajo.md`.
@@ -509,3 +509,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D15 | A* con 8 vecinos | Caminos más cortos y naturales; menos celdas de camino que con 4 vecinos |
 | D16 | Detalles del generador de §5.2 en `config.py`; grupos intensivos sin encadenamiento; validación de la fracción intensiva | Resolver ambigüedades de §5.2 y evitar un grupo intensivo gigante |
 | D17 | `v` opcional y sin validar; `road_dist_m` exacta al centro de la celda fina de camino | Una pestaña con versión vieja no falla; la distancia no se exagera hasta 100 m |
+| D18 | Dependencias de producción también en `pyproject.toml` | Vercel instala desde `pyproject.toml` e ignora `requirements.txt` |
