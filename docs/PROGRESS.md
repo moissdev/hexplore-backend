@@ -2,13 +2,21 @@
 
 ## Estado actual
 - Milestone: M3 · AG
-- Último checkpoint terminado: C3.1
-- Siguiente checkpoint: decisión pendiente sobre la calibración de la aptitud; después C3.2
+- Último checkpoint terminado: C3.1 (con la recalibración de la aptitud, D22)
+- Siguiente checkpoint: C3.2
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.8 · 03 v1.0
+- Versiones de documentos: 01 v1.1 · 02 v1.9 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C3.1 · Recalibración de la aptitud (D22)
+- Hecho: estudio de 3 alternativas en 2 mapas (imágenes comparativas para Moisés) y validación de la elegida en 11. Implementación de D22: `achievable_profit` (búsqueda voraz de solo beneficio) en `fitness.py`; `EvalLayers.b_alc` diferido y en caché; la aptitud normaliza con `B_alc` sin tope; constantes `GREEDY_GRID_STEP`, `GREEDY_START_HIVES` y `GREEDY_HIVES_STEP` (compartidas con §5.8). 5 pruebas nuevas; la prueba «AG supera a la búsqueda aleatoria» deja de ser *xfail*.
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 261 pruebas en verde; `pytest -m slow` con 65 en verde (incluida AG > aleatoria en 4821 y 1001). Mapa + capas + `B_alc` < 1 s.
+- Resultados (semillas 1001–1010 y 4821): AG > aleatoria 11/11 y AG ≥ voraz 11/11; aptitud 0.80–0.93; 4–6 apiarios y 18 000–21 000 MXN; `B_alc` 0.3–0.6 s por mapa.
+- Decisiones: D22 (sustituye a D6). `01-propuesta.md` pasa a v1.1 y `02-tecnico.md` a v1.9.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.9 y `DECISIONS.md` (D13–D22) al frontend; subir `01-propuesta.md` v1.1 y `02-tecnico.md` v1.9 al proyecto de Claude. En C3.2, abrir un issue `cross-repo` en el frontend: la aptitud no está acotada a 1.
+- Siguiente paso concreto: C3.2, `GET /api/run` y `GET /api/parameters` (contrato §6.2 y §6.4).
 
 ### 2026-12-05 · C3.1
 - Hecho: `ga.py` (`run_ga` con inicialización, torneo de Deb, alineación de ranuras + BLX-α, mutación gaussiana y encendido/apagado, reparación, élite, paciencia/máximo/timeout, historial, `best_changes` y todos los individuos únicos) y `selection.py` (`greedy_matching`, `is_duplicate`, `top_distinct`). `max_evaluations` listo para C5.1. 33 pruebas nuevas (29 rápidas y 4 `slow`).
