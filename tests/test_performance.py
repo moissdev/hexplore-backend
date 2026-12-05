@@ -9,8 +9,11 @@ import time
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
+from app import app
 from hexplore_engine.config import FINE_CELL_M, FINE_N
+from hexplore_engine.layers import build_layers
 from hexplore_engine.mapgen import generate_map
 from hexplore_engine.noise import fractal_noise
 from hexplore_engine.pathfinding import astar
@@ -62,4 +65,17 @@ def test_astar_search_is_fast_with_existing_roads(seed: int) -> None:
 @pytest.mark.parametrize("seed", [4821, 1001, 1002])
 def test_map_generation_meets_target(seed: int) -> None:
     elapsed = best_time(lambda: generate_map(seed), repeats=2)
+    assert elapsed < MAP_GENERATION_TARGET_S
+
+
+@pytest.mark.parametrize("seed", [4821, 1001])
+def test_map_endpoint_meets_target(seed: int) -> None:
+    client = TestClient(app)
+    elapsed = best_time(lambda: client.get("/api/map", params={"seed": seed}), repeats=2)
+    assert elapsed < MAP_GENERATION_TARGET_S
+
+
+def test_map_plus_layers_meets_target() -> None:
+    # /api/run will need both; keep them within the map generation target together.
+    elapsed = best_time(lambda: build_layers(generate_map(4821).grid), repeats=2)
     assert elapsed < MAP_GENERATION_TARGET_S

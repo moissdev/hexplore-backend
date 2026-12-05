@@ -2,13 +2,21 @@
 
 ## Estado actual
 - Milestone: M1 · Mapa
-- Último checkpoint terminado: C1.2
-- Siguiente checkpoint: C1.3
+- Último checkpoint terminado: C1.3 (cierra M1 · Mapa)
+- Siguiente checkpoint: C2.1
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.3 · 03 v1.0
+- Versiones de documentos: 01 v1.0 · 02 v1.4 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C1.3
+- Hecho: `layers.py` con `build_layers(grid) -> EvalLayers` (potential, risk, prohibited, capacity, road_dist_m, denominator, b_ref; kernel 61 × 61 compartido y de solo lectura); `serialize.py` (`encode_grid`, `decode_grid`, `map_to_dict`); `GET /api/map` con los modelos Pydantic de §6.3, `Cache-Control` inmutable, 422 por semilla inválida y 500 `MAP_GENERATION_FAILED` sin detalles internos; `hexplore_engine/__init__.py` expone las funciones públicas. 40 pruebas nuevas (37 rápidas y 3 de desempeño `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 169 pruebas en verde; `pytest -m slow` con 60 pruebas en verde; `uvicorn` sirve `/api/map?seed=4821` con el encabezado de caché y 422 con `seed=-1`.
+- Desempeño (contenedor de 2 núcleos): capas ~11 ms; `GET /api/map` ~120 ms por petición; respuesta de ~53 KB. Contrato §6.3 cumplido y generación < 1 s.
+- Decisiones: D17 (`v` opcional y sin validar; `road_dist_m` exacta con `cKDTree`). `02-tecnico.md` pasa a v1.4.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.4 y `DECISIONS.md` (D13–D17) al repositorio del frontend y subir `02-tecnico.md` v1.4 al proyecto de Claude. Con C1.3 se cierra M1: corresponde el PR de milestone `develop` → `main`.
+- Siguiente paso concreto: C2.1, `model.py` y `fitness.py` (§5.4–5.5) con invariantes y pruebas de calibración de `01-propuesta.md` §9.3.
 
 ### 2026-12-05 · C1.2
 - Hecho: `mapgen.py` con los pasos 1–8 de §5.2 según D16: campos de elevación y humedad; lagos por cuantil y un cauce; poblados y mancha urbana por puntaje (exactamente 3.5 %); caminos con A* (árbol de expansión mínima + arista extra + 1–2 caminos al borde); parcelas ponderadas por distancia a camino y humedad; grupos intensivos sin encadenamiento; vegetación por cuantiles de humedad; suavizado de mayoría; validación y reintentos. API pública: `generate_map(seed) -> MapResult` (`grid`, `towns`, `proportions`, `attempts`), `validate_map`, `zone_proportions` y `MapGenerationError`. 57 pruebas nuevas (37 rápidas, 50 semillas `slow` y 3 de desempeño `slow`).

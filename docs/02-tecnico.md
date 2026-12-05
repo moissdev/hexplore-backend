@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.3 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.4 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -233,9 +233,9 @@ Calculadas una vez por mapa, sobre 100 × 100 celdas de 200 m:
 | `risk` | Riesgo por celda fina (1 intensiva; 0.5 si está a ≤ 1 km de intensiva; 0 si no), luego promedio 2 × 2 |
 | `prohibited` | Verdadero si **alguna** celda fina es prohibida o está a < 500 m de zona urbana |
 | `capacity` | `potential · K_MAX_KG_PER_EVAL_CELL` |
-| `road_dist_m` | Transformada de distancia euclidiana (SciPy) a la celda de camino más cercana, en metros |
+| `road_dist_m` | Distancia euclidiana exacta, en metros, del centro de la celda de evaluación al centro de la celda fina de camino más cercana (`cKDTree` de SciPy; D17) |
 | `kernel` | Matriz 61 × 61: `w(d) = exp(−d/λ)` si `d ≤ R`, si no 0; `d` entre centros de celda |
-| `denominator` | `fftconvolve(potential, kernel, mode="same")`: `Σ w·p` para un apiario en cada celda (relleno con ceros = no se pecorea fuera del mapa) |
+| `denominator` | `fftconvolve(potential, kernel, mode="same")`: `Σ w·p` para un apiario en cada celda (relleno con ceros = no se pecorea fuera del mapa); los negativos minúsculos por redondeo de la FFT se recortan a 0 |
 | `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` |
 
 ### 5.4 Modelo de producción (`model.py`)
@@ -313,6 +313,8 @@ Valores que la interfaz muestra en modo de solo lectura. Las **etiquetas y texto
 ```
 
 ### 6.3 `GET /api/map?seed={int}&v={engine_version}`
+
+`v` es opcional y el backend no lo valida: solo sirve para que la URL cambie (y la caché se invalide) cuando cambia el motor (D17). Lo mismo aplica a `/api/run`.
 
 ```json
 {
@@ -506,3 +508,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D14 | Dominio de semilla y parámetros del ruido en `config.py` (lacunaridad 2.0) | Todas las constantes en un solo lugar; la lacunaridad no estaba definida |
 | D15 | A* con 8 vecinos | Caminos más cortos y naturales; menos celdas de camino que con 4 vecinos |
 | D16 | Detalles del generador de §5.2 en `config.py`; grupos intensivos sin encadenamiento; validación de la fracción intensiva | Resolver ambigüedades de §5.2 y evitar un grupo intensivo gigante |
+| D17 | `v` opcional y sin validar; `road_dist_m` exacta al centro de la celda fina de camino | Una pestaña con versión vieja no falla; la distancia no se exagera hasta 100 m |

@@ -75,3 +75,10 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: agrupamiento encadenado (descartado por el grupo gigante); pendiente sin normalizar (≈ 0.01, el término 4·pendiente no pesaría).
 - Impacto: `hexplore_engine/config.py`, `hexplore_engine/mapgen.py`; `02-tecnico.md` §4 y §5.2 (v1.3). Sin cambios de contrato.
 - Aprobada por: Moisés.
+
+## D17 · 2026-12-05 · Parámetro `v` y definición de `road_dist_m`
+- Contexto: §6.3 no definía qué hace el backend si `v` no coincide con `ENGINE_VERSION`; §5.3 pedía la distancia «a la celda de camino más cercana» sobre la cuadrícula de evaluación, cuyas celdas (200 m) no son camino o no camino.
+- Decisión: `v` es opcional y no se valida (solo cambia la URL para invalidar la caché); vale para `/api/map` y `/api/run`. `road_dist_m` es la distancia euclidiana exacta del centro de cada celda de evaluación al centro de la celda fina de camino más cercana, calculada con `scipy.spatial.cKDTree`.
+- Alternativas: responder 422 si `v` no coincide (frágil durante un despliegue); marcar como camino toda celda de evaluación con alguna celda fina de camino y aplicar la transformada de distancia (exagera la cercanía hasta 100 m).
+- Impacto: `hexplore_engine/layers.py`, `hexplore_api/routes.py`; `02-tecnico.md` §5.3 y §6.3 (v1.4). Sin cambios en la forma de las respuestas.
+- Aprobada por: Moisés.
