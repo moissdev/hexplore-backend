@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.5 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.6 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -254,7 +254,7 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 
 ### 5.5 Aptitud y comparador (`fitness.py`)
 
-- `decode(chromosome) -> list[Apiary]` (solo activos: `round(hives) ≥ 1`).
+- `decode(chromosome) -> list[Apiary]` (solo activos: `round(hives) ≥ 1`). El redondeo de colmenas es «mitad hacia arriba», `floor(h + 0.5)`, no el redondeo al par de Python/NumPy (D19); la celda de evaluación es `floor(coord / 200)`.
 - `violation` y `fitness` según `01-propuesta.md`, sección 8. Sin apiarios activos: `fitness = 0`, `violation = 0`.
 - `deb_better(a, b) -> bool` con las tres reglas de Deb.
 - Clave de orden total: `(feasible, −violation, fitness)` descendente.
@@ -510,3 +510,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D16 | Detalles del generador de §5.2 en `config.py`; grupos intensivos sin encadenamiento; validación de la fracción intensiva | Resolver ambigüedades de §5.2 y evitar un grupo intensivo gigante |
 | D17 | `v` opcional y sin validar; `road_dist_m` exacta al centro de la celda fina de camino | Una pestaña con versión vieja no falla; la distancia no se exagera hasta 100 m |
 | D18 | Dependencias de producción también en `pyproject.toml` | Vercel instala desde `pyproject.toml` e ignora `requirements.txt` |
+| D19 | Colmenas redondeadas con `floor(h + 0.5)` | El redondeo al par de Python/NumPy no es monótono (2.5 → 2, 3.5 → 4) |
