@@ -96,3 +96,30 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: redondeo al par de Python/NumPy (no monótono).
 - Impacto: `hexplore_engine/model.py`, `hexplore_engine/fitness.py`; `02-tecnico.md` §5.5 (v1.6). `01-propuesta.md` no cambia: «round» se interpreta según esta decisión.
 - Aprobada por: Moisés.
+
+## D20 · 2026-12-05 · Detalles del algoritmo genético y del top 3 (§5.6–5.7)
+- Contexto: §5.6 y §5.7 dejaban sin definir varios detalles de los operadores, del historial y de los conteos.
+- Decisión:
+  1. Ranuras inactivas al inicializar: posición uniforme en todo el mapa; colmenas uniformes en [0, 0.49].
+  2. Torneo: 3 participantes sin repetición.
+  3. Alineación: emparejamiento voraz por distancia, primero pares con ambas ranuras activas y después el resto; las ranuras del segundo padre se reordenan según el emparejamiento.
+  4. Cada cruce produce 2 hijos BLX-α independientes; sin cruce, los hijos son copias de los padres.
+  5. Mejora (paciencia): el nuevo mejor pasa de infactible a factible, su violación baja más de `IMPROVEMENT_EPS` o su aptitud sube más de `IMPROVEMENT_EPS`.
+  6. Historial: `best` = aptitud del mejor según Deb; `mean` y `worst` = promedio y mínimo de la aptitud de toda la población (incluidos infactibles).
+  7. `best_changes` se registra cuando cambia la configuración decodificada del mejor.
+  8. `generations_run` no cuenta la generación 0 (el historial tiene `generations_run + 1` entradas); `evaluations` cuenta evaluaciones reales (las élites no se reevalúan).
+  9. Archivo: individuos únicos por configuración decodificada, ordenados por Deb, máximo `ARCHIVE_SIZE`.
+  10. Duplicados del top 3: mismo emparejamiento voraz por distancia.
+  11. `elapsed_ms` y el *timeout* usan el reloj monotónico; el azar sale solo de la semilla. Una corrida cortada por *timeout* no es reproducible entre máquinas. El reloj es inyectable en las pruebas.
+- Además: `run_ga` acepta `max_evaluations` para los experimentos de C5.1 (`EVAL_BUDGET`); solo en ese modo puede terminar con `stop_reason = "budget"`, que la API nunca usa.
+- Alternativas: torneo con repetición; contar las élites como evaluaciones; `best` como máximo de aptitud de la población (puede ser un infactible distinto del individuo reportado).
+- Impacto: `hexplore_engine/ga.py`, `hexplore_engine/selection.py`; `02-tecnico.md` §5.6–5.7 (v1.7). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D21 · 2026-12-05 · Top 3 elegido entre todos los individuos únicos
+- Contexto: con `ARCHIVE_SIZE = 50`, al converger la población los 50 mejores individuos únicos eran variantes del mejor a menos de 1 km; el top 3 de §5.7 casi siempre tenía una sola configuración. En 4 semillas, la segunda configuración distinta aparecía en la posición ~3 000–7 400 del orden.
+- Decisión: guardar todos los individuos únicos de la corrida (por configuración decodificada) y elegir el top 3 sobre todos ellos; se elimina la constante `ARCHIVE_SIZE`. Sustituye el punto 9 de D20 en cuanto al límite de tamaño.
+- Medición: 10 000–22 000 individuos únicos por corrida, ~30–40 MB de memoria y ~0.1 s para elegir el top 3; las corridas siguen en 2.7–6 s.
+- Alternativas: archivo de 50 entradas que excluya duplicados durante la corrida (comparar cada hijo contra el archivo en cada generación: más lento y más complejo).
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/ga.py`; `02-tecnico.md` §4, §5.6, §5.7 y §13 (v1.8). Sin cambios de contrato.
+- Aprobada por: Moisés.

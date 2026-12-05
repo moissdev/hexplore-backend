@@ -109,5 +109,4 @@ EVAL_BUDGET = 30_000  # for experiments and baselines
 
 # --- Top-3 selection ----------------------------------------------------------
 TOP_K = 3
-DUPLICATE_DISTANCE_M = 1_000
-ARCHIVE_SIZE = 50
+DUPLICATE_DISTANCE_M = 1_000  # chosen among every unique individual of the run (D21)
