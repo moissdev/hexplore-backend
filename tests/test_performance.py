@@ -12,7 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from hexplore_engine.config import FINE_CELL_M, FINE_N
+from hexplore_engine.config import FINE_CELL_M, FINE_N, N_MAX
+from hexplore_engine.fitness import decode, score_chromosome
 from hexplore_engine.layers import build_layers
 from hexplore_engine.mapgen import generate_map
 from hexplore_engine.noise import fractal_noise
@@ -23,6 +24,7 @@ pytestmark = pytest.mark.slow
 ASTAR_SEARCH_LIMIT_S = 0.5  # generous per-search ceiling; typical local value is ~0.1 s
 NOISE_FIELD_LIMIT_S = 0.1  # typical local value is ~0.01 s
 MAP_GENERATION_TARGET_S = 1.0  # §7: GET /api/map generation target (limit 3 s)
+EVALUATION_LIMIT_S = 0.001  # per fitness evaluation, 8 apiaries; §5.4 reference ~0.16 ms
 
 
 def realistic_cost_grid(seed: int) -> np.ndarray:
@@ -79,3 +81,25 @@ def test_map_plus_layers_meets_target() -> None:
     # /api/run will need both; keep them within the map generation target together.
     elapsed = best_time(lambda: build_layers(generate_map(4821).grid), repeats=2)
     assert elapsed < MAP_GENERATION_TARGET_S
+
+
+def test_fitness_evaluation_is_fast() -> None:
+    layers = build_layers(generate_map(4821).grid)
+    rng = np.random.default_rng(0)
+    chromosomes = [
+        np.column_stack(
+            [
+                rng.uniform(0, 20_000, N_MAX),
+                rng.uniform(0, 20_000, N_MAX),
+                np.r_[rng.uniform(10, 40, 8), rng.uniform(0, 0.49, N_MAX - 8)],
+            ]
+        ).ravel()
+        for _ in range(300)
+    ]
+    assert all(len(decode(c)) == 8 for c in chromosomes)
+
+    def run() -> None:
+        for chromosome in chromosomes:
+            score_chromosome(chromosome, layers)
+
+    assert best_time(run) / len(chromosomes) < EVALUATION_LIMIT_S

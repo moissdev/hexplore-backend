@@ -89,3 +89,10 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: usar `pyproject.toml` como única fuente y eliminar `requirements*.txt` (cambia comandos de instalación, README y flujo documentado); quitar la sección `[project]` para que Vercel use `requirements.txt` (depende de un comportamiento no documentado).
 - Impacto: `pyproject.toml`, `tests/test_dependencies.py`; `02-tecnico.md` §3.1, §11 y §13 (v1.5). Sin cambios de contrato ni de constantes. El Framework Preset del proyecto de Vercel quedó en «FastAPI» (cambio hecho por Moisés).
 - Aprobada por: Moisés.
+
+## D19 · 2026-12-05 · Redondeo de colmenas
+- Contexto: `01-propuesta.md` §5 define una ranura activa si `round(colmenas) ≥ 1`. En Python y NumPy, `round` redondea al par (`round(0.5) = 0`, `round(2.5) = 2`, `round(3.5) = 4`), así que el número de colmenas no crece de forma pareja con el gen.
+- Decisión: redondear «mitad hacia arriba», `floor(h + 0.5)`, en todo el motor (decodificación, colmenas evaluadas y activación de ranuras). Es coherente con §5.6: las ranuras inactivas sortean colmenas en [0, 0.49], que siempre redondean a 0.
+- Alternativas: redondeo al par de Python/NumPy (no monótono).
+- Impacto: `hexplore_engine/model.py`, `hexplore_engine/fitness.py`; `02-tecnico.md` §5.5 (v1.6). `01-propuesta.md` no cambia: «round» se interpreta según esta decisión.
+- Aprobada por: Moisés.
