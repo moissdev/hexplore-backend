@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.2 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.3 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -148,8 +148,19 @@ URBAN_SAFETY_M = 500
 TARGETS = {"agua": 0.03, "urbana": 0.035, "cultivos": 0.20, "intensiva_de_cultivos": 0.40}
 VEG_SPLIT = {"selva": 40, "matorral": 15, "pastizal": 15}   # reparto del resto, proporcional
 VALID_RANGES = {"selva": (0.35, 0.45), "matorral": (0.10, 0.20), "pastizal": (0.10, 0.20),
-                "cultivos": (0.15, 0.25), "agua": (0.02, 0.05), "urbana": (0.02, 0.05)}
+                "cultivos": (0.15, 0.25), "agua": (0.02, 0.05), "urbana": (0.02, 0.05),
+                "intensiva_de_cultivos": (0.30, 0.50)}
 MAX_MAP_ATTEMPTS = 20
+
+# Detalles del generador (5.2, D16)
+NOISE_SCALE_RANGE_M = (4_000.0, 6_000.0)
+RIVER_SOURCE_QUANTILE = 0.90
+TOWN_ELEVATION_QUANTILES = (0.30, 0.70);  TOWN_MIN_SEPARATION_M = 6_000
+TOWN_RADIUS_RANGE_M = (1_000.0, 1_500.0);  URBAN_NOISE_AMPLITUDE = 0.5
+ROAD_SLOPE_WEIGHT = 4.0;  ROAD_WATER_COST = 20.0;  ROAD_EXISTING_COST = 0.3
+EDGE_ROADS_RANGE = (1, 2)
+PARCEL_SIDE_RANGE = (3, 8);  PARCEL_ROAD_DECAY_M = 1_500;  INTENSIVE_GROUP_RADIUS_M = 1_000
+SELVA_NEAR_INTENSIVE_M = 2_000;  SELVA_FAR_FROM_ROAD_M = 3_000
 
 # Ruido (5.2, paso 1)
 NOISE_OCTAVES = 4;  NOISE_PERSISTENCE = 0.5;  NOISE_LACUNARITY = 2.0
@@ -197,16 +208,16 @@ TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000;  ARCHIVE_SIZE = 50
 
 Trabaja sobre 200 × 200 celdas. Las proporciones se fijan por **cuantiles** (p. ej., «el 3 % de celdas más bajas es agua»), nunca por umbrales fijos.
 
-1. **Campos base:** elevación y humedad con ruido Perlin fractal (`NOISE_OCTAVES` = 4 octavas, persistencia 0.5, lacunaridad 2.0, escala base de 4–6 km elegida con el RNG). Normalizados a [0, 1].
-2. **Agua:** el `TARGETS["agua"]` de celdas más bajas. Más un cauce: desde una celda alta, descenso por máxima pendiente hasta el borde o un lago; ancho 1 celda.
-3. **Poblados:** `N_TOWNS` centros en el cuantil 30–70 de elevación, fuera del agua, separados ≥ 6 km. Mancha urbana: radio base 1–1.5 km modulado por ruido; se ajusta para que el total urbano se acerque a `TARGETS["urbana"]`.
-4. **Caminos (A*):** búsqueda con 8 vecinos; el costo de un paso es el costo de la celda destino por la longitud del paso (1 en ortogonal, √2 en diagonal). Costo por celda = 1 + 4·|pendiente local|; agua = 20; celda que ya es camino = 0.3. Se unen los poblados con un árbol de expansión mínima (distancia euclidiana) más una arista extra (la siguiente más corta), y 1–2 caminos desde el poblado más cercano a un borde hasta ese borde. Ancho 1 celda.
-5. **Cultivos:** parcelas rectangulares de 3–8 × 3–8 celdas (300–800 m) colocadas en celdas libres con probabilidad ∝ `exp(−dist_camino / 1500 m) · humedad`, hasta alcanzar `TARGETS["cultivos"]`. La agricultura intensiva se asigna **por grupos**: se agrupan parcelas cercanas (≤ 1 km) y se marcan grupos completos hasta llegar a `intensiva_de_cultivos` del total cultivado.
+1. **Campos base:** elevación y humedad con ruido Perlin fractal (`NOISE_OCTAVES` = 4 octavas, persistencia 0.5, lacunaridad 2.0). Cada campo sortea con el RNG su propia escala base en `NOISE_SCALE_RANGE_M` (4–6 km). Normalizados a [0, 1].
+2. **Agua:** el `TARGETS["agua"]` de celdas más bajas (lagos). Más un cauce: nace en una celda al azar con elevación ≥ cuantil `RIVER_SOURCE_QUANTILE` (0.90) y avanza siempre a la vecina (8 vecinos) más baja aún no visitada, aunque esté más arriba, para no atorarse en mínimos locales; se detiene al llegar al borde o junto a un lago; ancho 1 celda.
+3. **Poblados:** `N_TOWNS` centros elegidos al azar, uno tras otro, entre las celdas del cuantil 30–70 de elevación, fuera del agua y a ≥ 6 km de los ya elegidos (si no hay candidatos, el intento falla). Mancha urbana: cada poblado sortea un radio en 1–1.5 km; cada celda recibe el puntaje `min_i(d_i / r_i) · (1 + URBAN_NOISE_AMPLITUDE · (ruido − 0.5))` y se marcan como urbanas, fuera del agua, las celdas de menor puntaje hasta llegar exactamente a `TARGETS["urbana"]` (cuantiles, D3).
+4. **Caminos (A*):** búsqueda con 8 vecinos; el costo de un paso es el costo de la celda destino por la longitud del paso (1 en ortogonal, √2 en diagonal). Costo por celda = 1 + 4·pendiente, donde la pendiente es la magnitud del gradiente de la elevación normalizada a [0, 1] (dividida entre su máximo); agua = 20; celda que ya es camino = 0.3. Se unen los poblados (de centro a centro) con un árbol de expansión mínima (distancia euclidiana) más una arista extra (la siguiente más corta), y 1–2 caminos (`EDGE_ROADS_RANGE`) desde el poblado más cercano a un borde: el primero a su borde más cercano y, si hay segundo, a su segundo borde más cercano. Ancho 1 celda. Sobre el agua el camino se pinta como `camino` (puente); dentro de la mancha urbana la celda conserva su zona `urbana`.
+5. **Cultivos:** parcelas rectangulares de 3–8 × 3–8 celdas (300–800 m) centradas en una celda libre elegida con probabilidad ∝ `exp(−dist_camino / 1500 m) · humedad`; cada parcela pinta solo sus celdas libres, hasta alcanzar `TARGETS["cultivos"]`. La agricultura intensiva se asigna **por grupos sin encadenamiento**: se elige al azar una parcela sin asignar y su grupo son las parcelas sin asignar cuyo centro está a ≤ `INTENSIVE_GROUP_RADIUS_M` (1 km) del suyo; se marcan grupos completos hasta llegar a `intensiva_de_cultivos` del total cultivado (D16: el agrupamiento encadenado formaba un grupo con 34–51 % de los cultivos).
 6. **Vegetación restante:** por cuantiles de humedad sobre las celdas libres, según `VEG_SPLIT` (más húmedo → selva, intermedio → matorral, más seco → pastizal).
-7. **Suavizado:** filtro de mayoría 3 × 3 solo sobre vegetación (no altera agua, urbana, caminos ni cultivos).
+7. **Suavizado:** una pasada de filtro de mayoría 3 × 3 solo sobre vegetación (no altera agua, urbana, caminos ni cultivos); solo cuentan las vecinas de vegetación y, en empate, la celda conserva su clase.
 8. **Validación** (si falla cualquiera, se reintenta con el intento siguiente; tras `MAX_MAP_ATTEMPTS` se lanza error):
-   - todos los poblados conectados por caminos;
-   - proporciones dentro de `VALID_RANGES`;
+   - todos los poblados conectados por caminos (8 vecinos; las celdas urbanas cuentan como parte de la red);
+   - proporciones dentro de `VALID_RANGES`, incluida la fracción intensiva de los cultivos (30–50 %, `01-propuesta.md` §4.2);
    - existe al menos una celda de selva a ≤ 2 km de agricultura intensiva;
    - existe al menos una celda de selva a ≥ 3 km de cualquier camino.
 
@@ -494,3 +505,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D13 | `uvicorn` como dependencia de desarrollo | El servidor local documentado lo requiere |
 | D14 | Dominio de semilla y parámetros del ruido en `config.py` (lacunaridad 2.0) | Todas las constantes en un solo lugar; la lacunaridad no estaba definida |
 | D15 | A* con 8 vecinos | Caminos más cortos y naturales; menos celdas de camino que con 4 vecinos |
+| D16 | Detalles del generador de §5.2 en `config.py`; grupos intensivos sin encadenamiento; validación de la fracción intensiva | Resolver ambigüedades de §5.2 y evitar un grupo intensivo gigante |

@@ -58,3 +58,20 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: 4 vecinos (caminos en escalera, más largos y con más celdas de camino, lo que eleva la proporción de `camino`).
 - Impacto: `hexplore_engine/pathfinding.py`; `02-tecnico.md` §5.2 (v1.2). La validación de conectividad de C1.2 debe usar la misma vecindad de 8.
 - Aprobada por: Moisés.
+
+## D16 · 2026-12-05 · Detalles del generador del mapa (§5.2)
+- Contexto: §5.2 dejaba sin definir varios detalles del generador y sus valores numéricos no estaban en `config.py`. Un prototipo mostró que agrupar parcelas de forma encadenada (≤ 1 km entre parcelas vecinas) forma un grupo con el 34–51 % de los cultivos, lo que hace incontrolable la fracción intensiva.
+- Decisión:
+  1. Pasar a `config.py` (y a §4) todos los valores de §5.2: escala del ruido, cuantiles y separación de poblados, radio urbano, costos de caminos, caminos al borde, tamaño de parcelas, decaimiento por distancia a camino, radio de grupos intensivos y distancias de validación.
+  2. Elevación y humedad sortean cada una su escala en [4, 6] km.
+  3. Pendiente = magnitud del gradiente de la elevación normalizada a [0, 1] (dividida entre su máximo).
+  4. Cauce: nace en una celda al azar con elevación ≥ cuantil 0.90 y avanza a la vecina más baja no visitada (aunque suba) hasta el borde o un lago.
+  5. Mancha urbana por puntaje `min_i(d_i/r_i)·(1 + 0.5·(ruido − 0.5))`, tomando las celdas de menor puntaje hasta `TARGETS["urbana"]`.
+  6. Caminos: puente sobre el agua (se pinta `camino`); dentro de la mancha urbana la celda sigue `urbana` y cuenta como red para la validación; el segundo camino al borde va al segundo borde más cercano del mismo poblado.
+  7. Parcelas centradas en la celda sorteada; solo pintan celdas libres; se detiene al alcanzar el objetivo.
+  8. Grupos intensivos sin encadenamiento (parcelas a ≤ 1 km del centro de una parcela semilla) y nueva validación `intensiva_de_cultivos` ∈ [0.30, 0.50] (`01-propuesta.md` §4.2).
+  9. Suavizado: una pasada; solo cuentan las vecinas de vegetación; en empate se conserva la clase.
+- Valores nuevos: `RIVER_SOURCE_QUANTILE = 0.90` y `URBAN_NOISE_AMPLITUDE = 0.5`.
+- Alternativas: agrupamiento encadenado (descartado por el grupo gigante); pendiente sin normalizar (≈ 0.01, el término 4·pendiente no pesaría).
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/mapgen.py`; `02-tecnico.md` §4 y §5.2 (v1.3). Sin cambios de contrato.
+- Aprobada por: Moisés.
