@@ -5,7 +5,7 @@ cell groups 2 x 2 fine cells. Nothing here is recomputed per fitness evaluation.
 """
 
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, cached_property
 
 import numpy as np
 from scipy import ndimage, signal
@@ -49,11 +49,22 @@ class EvalLayers:
     capacity: np.ndarray  # kg per season: potential * K_MAX
     road_dist_m: np.ndarray  # exact distance from the cell centre to the nearest road cell
     denominator: np.ndarray  # sum of w * p for an apiary in each cell
-    b_ref: float  # potential profit of the map (MXN)
+    b_ref: float  # potential profit of all the flowering (MXN); fallback of b_alc
 
     @property
     def kernel(self) -> np.ndarray:
         return foraging_kernel()
+
+    @cached_property
+    def b_alc(self) -> float:
+        """Achievable profit of the map (MXN), the fitness normaliser (D22).
+
+        Computed on first use (~0.3-0.6 s) and cached on this object. The import is local
+        because the estimate needs the production model, which depends on this module.
+        """
+        from hexplore_engine.fitness import achievable_profit
+
+        return achievable_profit(self)
 
 
 @cache

@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.8 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.9 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -189,6 +189,9 @@ TOURNAMENT_K = 3;  ELITE = 2
 TIMEOUT_S = 25.0
 EVAL_BUDGET = 30_000                       # para experimentos y referencias
 
+# Búsqueda voraz (5.8; también estima B_alc, D22)
+GREEDY_GRID_STEP = 4;  GREEDY_START_HIVES = 20;  GREEDY_HIVES_STEP = 5
+
 # Selección de los tres mejores
 TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000
 ```
@@ -236,7 +239,8 @@ Calculadas una vez por mapa, sobre 100 × 100 celdas de 200 m:
 | `road_dist_m` | Distancia euclidiana exacta, en metros, del centro de la celda de evaluación al centro de la celda fina de camino más cercana (`cKDTree` de SciPy; D17) |
 | `kernel` | Matriz 61 × 61: `w(d) = exp(−d/λ)` si `d ≤ R`, si no 0; `d` entre centros de celda |
 | `denominator` | `fftconvolve(potential, kernel, mode="same")`: `Σ w·p` para un apiario en cada celda (relleno con ceros = no se pecorea fuera del mapa); los negativos minúsculos por redondeo de la FFT se recortan a 0 |
-| `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` |
+| `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` (solo respaldo de `b_alc`) |
+| `b_alc` | Beneficio alcanzable estimado (D22), calculado una vez por mapa y de forma diferida (ver 5.5) |
 
 ### 5.4 Modelo de producción (`model.py`)
 
@@ -256,6 +260,7 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 
 - `decode(chromosome) -> list[Apiary]` (solo activos: `round(hives) ≥ 1`). El redondeo de colmenas es «mitad hacia arriba», `floor(h + 0.5)`, no el redondeo al par de Python/NumPy (D19); la celda de evaluación es `floor(coord / 200)`.
 - `violation` y `fitness` según `01-propuesta.md`, sección 8. Sin apiarios activos: `fitness = 0`, `violation = 0`.
+- **`B_alc` (D22):** búsqueda voraz de solo beneficio. Candidatos = celdas de evaluación no prohibidas en una submalla cada `GREEDY_GRID_STEP` celdas. En cada ronda se agrega, con `GREEDY_START_HIVES` colmenas, el candidato con mayor beneficio neto entre las configuraciones factibles; después se ajustan sus colmenas en {5, 10, …, `C_MAX`} (paso `GREEDY_HIVES_STEP`). Se detiene cuando agregar un apiario no aumenta el beneficio o al llegar a `N_MAX`. Si el resultado no es positivo, `B_alc = b_ref`. El término de beneficio `w_b · max(0, beneficio) / B_alc` no se recorta, así que la aptitud puede superar 1 en teoría (en 11 mapas medidos quedó entre 0.80 y 0.93). Costo: ~0.3–0.6 s por mapa.
 - `deb_better(a, b) -> bool` con las tres reglas de Deb.
 - Clave de orden total: `(feasible, −violation, fitness)` descendente.
 
@@ -279,7 +284,7 @@ De todos los individuos únicos de la corrida, ordenados por Deb (D21), se toma 
 ### 5.8 Referencias (`baselines.py`, solo para experimentos)
 
 - **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización y conserva el mejor según Deb.
-- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada 4 celdas. En cada paso evalúa agregar un apiario de 20 colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
+- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
 
 ## 6. Contrato de la API (compartido backend ↔ frontend)
 
@@ -498,7 +503,7 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D3 | Proporciones por cuantiles | Cualquier semilla respeta exactamente las proporciones |
 | D4 | Semilla única deriva mapa y AG | Reproducibilidad total; facilita demostración y pruebas |
 | D5 | Reglas de Deb + aptitud ponderada | La prioridad de la factibilidad no depende de los pesos |
-| D6 | `B_ref` = beneficio potencial del mapa | Escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban) |
+| D6 | `B_ref` = beneficio potencial del mapa (sustituida por D22) | Escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban) |
 | D7 | Aptitud 0 sin apiarios activos | Evita premiar la solución vacía |
 | D8 | Motor puro separado de la API | Pruebas sencillas y experimentos locales |
 | D9 | Dos proyectos Vercel + rewrites | Mismo origen sin CORS |
@@ -514,3 +519,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D19 | Colmenas redondeadas con `floor(h + 0.5)` | El redondeo al par de Python/NumPy no es monótono (2.5 → 2, 3.5 → 4) |
 | D20 | Detalles de operadores, historial, conteos y top 3 del AG | Resolver ambigüedades de §5.6–5.7 |
 | D21 | Top 3 elegido entre todos los individuos únicos; se elimina `ARCHIVE_SIZE` | Con 50 entradas, la población convergida dejaba una sola configuración distinta |
+| D22 | La aptitud normaliza el beneficio con `B_alc` (beneficio alcanzable estimado), sin tope | `B_ref` era ~5 veces lo alcanzable y la aptitud premiaba soluciones diminutas; con `B_alc` el AG supera a la aleatoria y a la voraz en 11 de 11 mapas |

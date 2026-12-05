@@ -274,14 +274,6 @@ def test_full_run_within_budget_and_deterministic(seed: int) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=False,
-    reason=(
-        "Known model issue (pending decision, see docs/PROGRESS.md C3.1): B_ref is ~5x the "
-        "achievable profit, so secondary terms dominate fitness and random search can win "
-        "with one small apiary next to a road (seed 4821)."
-    ),
-)
 @pytest.mark.parametrize("seed", [4821, 1001])
 def test_ga_beats_random_search_with_the_same_evaluations(seed: int) -> None:
     layers = build_layers(generate_map(seed).grid)
