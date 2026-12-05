@@ -2,13 +2,22 @@
 
 ## Estado actual
 - Milestone: M1 · Mapa
-- Último checkpoint terminado: C1.1
-- Siguiente checkpoint: C1.2
+- Último checkpoint terminado: C1.2
+- Siguiente checkpoint: C1.3
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.2 · 03 v1.0
+- Versiones de documentos: 01 v1.0 · 02 v1.3 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C1.2
+- Hecho: `mapgen.py` con los pasos 1–8 de §5.2 según D16: campos de elevación y humedad; lagos por cuantil y un cauce; poblados y mancha urbana por puntaje (exactamente 3.5 %); caminos con A* (árbol de expansión mínima + arista extra + 1–2 caminos al borde); parcelas ponderadas por distancia a camino y humedad; grupos intensivos sin encadenamiento; vegetación por cuantiles de humedad; suavizado de mayoría; validación y reintentos. API pública: `generate_map(seed) -> MapResult` (`grid`, `towns`, `proportions`, `attempts`), `validate_map`, `zone_proportions` y `MapGenerationError`. 57 pruebas nuevas (37 rápidas, 50 semillas `slow` y 3 de desempeño `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 132 pruebas en verde; `pytest -m slow` con 57 pruebas en verde. Las 50 semillas (1000–1049) son válidas al primer intento.
+- Desempeño (contenedor de 2 núcleos): ~0.13 s por mapa de media y 0.18 s el peor caso en 50 semillas (objetivo < 1 s). No hizo falta A* ponderado.
+- Decisiones: D16 (detalles del generador). `02-tecnico.md` pasa a v1.3.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.3 y `DECISIONS.md` (D13–D16) al repositorio del frontend y subir `02-tecnico.md` v1.3 al proyecto de Claude.
+- Notas: en la revisión visual, la mancha urbana sale casi circular (el ruido de modulación usa la escala de 4–6 km, mucho mayor que el radio del poblado) y algunos poblados quedan junto al borde del mapa. Ambos son ajustes estéticos opcionales que requieren una decisión.
+- Siguiente paso concreto: C1.3, `layers.py` (§5.3) y `GET /api/map` (§6.3) con generación < 1 s.
 
 ### 2026-12-03 · C1.1
 - Hecho: `config.py` con todas las constantes de §4 (una por línea) más las de D14; `rng.py` (`validate_seed`, `map_rng`, `ga_rng`, `baseline_rng` según §5.1); `noise.py` (Perlin vectorizado con gradientes aleatorios, suavizado quíntico y desplazamiento aleatorio por octava; `fractal_noise` normalizado a [0, 1]); `pathfinding.py` (A* de 8 vecinos con heurística octil admisible, desempates deterministas, `path_cost` y `octile_distance`). 93 pruebas nuevas, entre ellas una que compara `config.py` contra el bloque de §4 del documento y otra que compara el A* contra un Dijkstra de referencia en 25 cuadrículas aleatorias.
