@@ -107,6 +107,11 @@ ELITE = 2
 TIMEOUT_S = 25.0
 EVAL_BUDGET = 30_000  # for experiments and baselines
 
+# --- Greedy search (§5.8; also estimates B_alc, D22) ---------------------------
+GREEDY_GRID_STEP = 4  # candidate evaluation cells: one of every 4 per axis
+GREEDY_START_HIVES = 20  # hives of a newly added apiary
+GREEDY_HIVES_STEP = 5  # hive tuning in {5, 10, ..., C_MAX}
+
 # --- Top-3 selection ----------------------------------------------------------
 TOP_K = 3
 DUPLICATE_DISTANCE_M = 1_000  # chosen among every unique individual of the run (D21)

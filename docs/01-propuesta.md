@@ -5,7 +5,7 @@
 > - Si el código y este documento no coinciden, detente y pregunta antes de cambiar cualquiera de los dos.
 > - Ante cualquier cambio de modelo, registra la decisión en `docs/DECISIONS.md` y actualiza este documento.
 
-**Versión del documento:** 1.0 · **Materia:** Fundamentos de Inteligencia Artificial · **Autor:** Moisés Pérez Sánchez
+**Versión del documento:** 1.1 · **Materia:** Fundamentos de Inteligencia Artificial · **Autor:** Moisés Pérez Sánchez
 
 ---
 
@@ -141,14 +141,15 @@ Siempre `competencia ≤ sobrecarga`. El número de apiarios y colmenas **no** s
 ### 8.3 Aptitud (maximizar)
 
 ```
-aptitud = w_b · max(0, beneficio_neto) / B_ref
+aptitud = w_b · max(0, beneficio_neto) / B_alc
         + w_e · (1 − exposicion)
         + w_a · (1 − min(1, distancia_acceso / d_ref))
         + w_c · (1 − competencia)
 ```
 
 - Pesos: `w_b = 0.55`, `w_e = 0.20`, `w_a = 0.15`, `w_c = 0.10`.
-- `B_ref = Σ_c K_c · (v − c_col / q)`: **beneficio potencial del mapa** (toda la floración aprovechada por colmenas a plena producción, sin costos fijos). Se calcula una vez por mapa. Normaliza el beneficio a una escala comparable con los demás términos.
+- `B_alc`: **beneficio alcanzable estimado del mapa** (D22). Se calcula una vez por mapa con una búsqueda voraz que solo maximiza el beneficio respetando las restricciones (ver `02-tecnico.md` §5.5). Normaliza el beneficio a una escala comparable con los demás términos; el término **no** se recorta, así que una solución que supere la estimación obtiene más de `w_b` por beneficio. Si ningún apiario es rentable en el mapa, se usa `B_ref = Σ_c K_c · (v − c_col / q)` (beneficio potencial de toda la floración), y el término de beneficio vale 0.
+- Antes se usaba `B_ref` como normalizador (D6), pero es ~5 veces el beneficio alcanzable: el término de beneficio quedaba en ≤ 0.11 y dominaban los términos secundarios, de modo que un solo apiario pequeño junto a un camino superaba a soluciones con 3–5 veces más beneficio (D22).
 - **Regla:** si no hay apiarios activos, `aptitud = 0`. Evita que una solución vacía obtenga puntos por «no exponer» ni «no competir».
 
 ### 8.4 Comparación de individuos (reglas de Deb)
