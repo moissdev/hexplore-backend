@@ -78,8 +78,8 @@ def test_map_endpoint_meets_target(seed: int) -> None:
 
 
 def test_map_plus_layers_meets_target() -> None:
-    # /api/run will need both; keep them within the map generation target together.
-    elapsed = best_time(lambda: build_layers(generate_map(4821).grid), repeats=2)
+    # /api/run needs the map, its layers and B_alc (D22); keep them within the map target.
+    elapsed = best_time(lambda: build_layers(generate_map(4821).grid).b_alc, repeats=2)
     assert elapsed < MAP_GENERATION_TARGET_S
 
 

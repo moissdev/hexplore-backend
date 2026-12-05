@@ -1,4 +1,7 @@
-"""Fitness, violation and Deb's rules (docs/02-tecnico.md §5.5; 01-propuesta.md §8; D7, D19)."""
+"""Fitness, violation and Deb's rules.
+
+docs/02-tecnico.md §5.5; 01-propuesta.md §8; D7, D19, D22.
+"""
 
 import dataclasses
 
@@ -19,6 +22,7 @@ from hexplore_engine.config import (
 from hexplore_engine.fitness import (
     CHROMOSOME_LENGTH,
     Score,
+    achievable_profit,
     deb_better,
     decode,
     fitness,
@@ -28,7 +32,7 @@ from hexplore_engine.fitness import (
     violation,
 )
 from hexplore_engine.layers import build_layers
-from hexplore_engine.mapgen import SELVA, generate_map
+from hexplore_engine.mapgen import PASTIZAL, SELVA, generate_map
 from hexplore_engine.model import EMPTY_EVALUATION, Apiary, Evaluation
 
 
@@ -91,7 +95,7 @@ def test_violation_counts_prohibited_apiaries_and_overload_excess() -> None:
 
 def test_empty_configuration_has_zero_violation_and_fitness() -> None:
     assert violation(EMPTY_EVALUATION) == 0.0
-    assert fitness(EMPTY_EVALUATION, b_ref=100_000.0) == 0.0  # D7
+    assert fitness(EMPTY_EVALUATION, b_alc=100_000.0) == 0.0  # D7
 
 
 # --- fitness --------------------------------------------------------------------
@@ -99,14 +103,14 @@ def test_empty_configuration_has_zero_violation_and_fitness() -> None:
 
 def test_fitness_formula() -> None:
     e = evaluation(net_profit_mxn=20_000.0, exposure=0.2, access_distance_m=500.0, competition=0.1)
-    b_ref = 100_000.0
+    b_alc = 100_000.0
     expected = (
-        W_PROFIT * 20_000.0 / b_ref
+        W_PROFIT * 20_000.0 / b_alc
         + W_EXPOSURE * (1 - 0.2)
         + W_ACCESS * (1 - 500.0 / D_REF_M)
         + W_COMPETITION * (1 - 0.1)
     )
-    assert fitness(e, b_ref) == pytest.approx(expected)
+    assert fitness(e, b_alc) == pytest.approx(expected)
 
 
 def test_negative_profit_counts_as_zero_and_far_access_is_capped() -> None:
@@ -116,7 +120,7 @@ def test_negative_profit_counts_as_zero_and_far_access_is_capped() -> None:
     assert fitness(e, 100_000.0) == pytest.approx(W_EXPOSURE + W_COMPETITION)
 
 
-def test_fitness_stays_in_unit_range_on_real_map() -> None:
+def test_fitness_is_non_negative_on_real_map() -> None:
     layers = build_layers(generate_map(4821).grid)
     rng = np.random.default_rng(0)
     for _ in range(30):
@@ -128,7 +132,7 @@ def test_fitness_stays_in_unit_range_on_real_map() -> None:
             ]
         ).ravel()
         s = score_chromosome(genes, layers)
-        assert 0.0 <= s.fitness <= 1.0
+        assert s.fitness >= 0.0  # not capped at 1: the profit term may exceed w_b (D22)
         assert s.violation >= 0.0
 
 
@@ -180,3 +184,38 @@ def test_feasible_and_infeasible_configurations_on_uniform_selva() -> None:
     assert good.feasible and good.fitness > 0
     assert not crowded.feasible
     assert deb_better(good, crowded)
+
+
+# --- B_alc (D22) -----------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def real_layers():
+    return build_layers(generate_map(4821).grid)
+
+
+def test_fitness_uses_achievable_profit(real_layers) -> None:
+    centre = (50 + 0.5) * EVAL_CELL_M
+    s = score_apiaries([Apiary(centre, centre, 20)], real_layers)
+    assert s.fitness == pytest.approx(fitness(s.evaluation, real_layers.b_alc))
+
+
+def test_achievable_profit_is_realistic(real_layers) -> None:
+    b_alc = real_layers.b_alc
+    assert 0 < b_alc < real_layers.b_ref  # B_ref (all the flowering) is unreachable
+    assert b_alc == pytest.approx(16_464, abs=1.0)  # value measured in the D22 study
+
+
+def test_achievable_profit_is_cached_and_deterministic(real_layers) -> None:
+    assert real_layers.b_alc is real_layers.b_alc
+    assert achievable_profit(real_layers) == real_layers.b_alc
+
+
+def test_achievable_profit_on_uniform_selva_beats_one_isolated_apiary() -> None:
+    layers = build_layers(np.full((FINE_N, FINE_N), SELVA, dtype=np.uint8))
+    assert layers.b_alc > 9_171  # one isolated apiary at its optimum (01-propuesta §9.3)
+
+
+def test_achievable_profit_falls_back_to_b_ref_when_nothing_is_profitable() -> None:
+    layers = build_layers(np.full((FINE_N, FINE_N), PASTIZAL, dtype=np.uint8))
+    assert layers.b_alc == layers.b_ref
