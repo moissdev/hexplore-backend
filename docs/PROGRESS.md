@@ -2,13 +2,22 @@
 
 ## Estado actual
 - Milestone: M3 · AG
-- Último checkpoint terminado: C3.1 (con la recalibración de la aptitud, D22)
-- Siguiente checkpoint: C3.2
+- Último checkpoint terminado: C3.2
+- Siguiente checkpoint: C3.3
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.9 · 03 v1.0
-- Issues cross-repo abiertos: ninguno
+- Versiones de documentos: 01 v1.1 · 02 v1.10 · 03 v1.0
+- Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C3.2
+- Hecho: `GET /api/run` (mapa, capas y `B_alc` reutilizados en una caché de 16 semillas; AG; top 3 con métricas, fichas por apiario y mapa de calor) y `GET /api/parameters` según §6.2 y §6.4; `serialize.py` (`run_to_dict`, `parameters_to_dict`, `quantize_heatmap`); esquemas Pydantic de ambos endpoints; manejador `INTERNAL_ERROR` (500 sin trazas); `HEATMAP_SCALE_MAX = 2.0`. 19 pruebas nuevas (18 rápidas y 1 `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 279 pruebas en verde; `pytest -m slow` con 66 en verde. Servidor `uvicorn`: `/api/run` para 4821 / 1001 / 1007 en 6.9 / 4.0 / 8.4 s, 72 / 54 / 69 KB, `Cache-Control` inmutable; top 3 con aptitud 0.81–0.93; `/api/parameters` 431 B. Misma semilla → mismo JSON salvo `elapsed_ms`.
+- Decisiones: D23 (detalles de `/api/run` y `/api/parameters`). `02-tecnico.md` pasa a v1.10.
+- Coordinación: issue `cross-repo` moissdev/hexplore-frontend#1 (aptitud sin tope, curva `best` que puede bajar una vez, escala fija del mapa de calor, IDs, precisión, tiempos).
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.10 y `DECISIONS.md` (D13–D23) al frontend; subir `02-tecnico.md` v1.10 al proyecto de Claude.
+- Riesgo para C3.3: en local, `/api/run` llega a 8.4 s (semilla 1007, 248 generaciones), cerca del objetivo de 10 s. Si producción no cumple, el primer ajuste documentado (§7) es `POP_SIZE = 80`, que requiere registrar la decisión.
+- Siguiente paso concreto: C3.3, medir `/api/run` y `/api/map` en producción contra §7 (cierra M3).
 
 ### 2026-12-05 · C3.1 · Recalibración de la aptitud (D22)
 - Hecho: estudio de 3 alternativas en 2 mapas (imágenes comparativas para Moisés) y validación de la elegida en 11. Implementación de D22: `achievable_profit` (búsqueda voraz de solo beneficio) en `fitness.py`; `EvalLayers.b_alc` diferido y en caché; la aptitud normaliza con `B_alc` sin tope; constantes `GREEDY_GRID_STEP`, `GREEDY_START_HIVES` y `GREEDY_HIVES_STEP` (compartidas con §5.8). 5 pruebas nuevas; la prueba «AG supera a la búsqueda aleatoria» deja de ser *xfail*.
