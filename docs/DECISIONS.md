@@ -144,3 +144,10 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: `elapsed_ms` solo del AG; `scale_max` = máximo de cada solución; números sin redondear.
 - Impacto: `hexplore_engine/config.py`, `hexplore_engine/serialize.py`, `hexplore_api/`; `02-tecnico.md` §4, §6.2 y §6.4 (v1.10). La forma del contrato no cambia.
 - Aprobada por: Moisés.
+
+## D24 · 2026-12-05 · `MAX_GENERATIONS = 200` (antes 300)
+- Contexto: en la vista previa de Vercel, `/api/run` fue ~1.3 veces más lento que en local (semillas 1001 / 4821 / 1007: 5.1 / 9.1 / 10.9 s) y superó el objetivo de 10 s de §7. Las optimizaciones que no cambian resultados (caché de evaluaciones repetidas, emparejamiento más rápido) no dieron mejoras medibles: el 63 % del tiempo es la evaluación del modelo.
+- Decisión: bajar `MAX_GENERATIONS` de 300 a 200. En 11 mapas (1001–1010 y 4821), solo 4 pasan de la generación 200 y el mejor ya no mejora salvo 0.0003 en uno (1006). Peor caso local del AG: 7.2 → ~5.8 s; estimado en Vercel con mapa y capas: ~10.9 → ~8.6 s. Se conserva el determinismo.
+- Alternativas: `POP_SIZE = 80` (primer ajuste sugerido en §7): el tiempo medio bajó de 4.7 a 3.9 s, pero el peor caso no (la semilla 1008 llegó a 300 generaciones, 7.9 s) y perdió frente a la voraz en 1 mapa; reducir `TIMEOUT_S` (el resultado dependería de la velocidad de la máquina).
+- Impacto: `hexplore_engine/config.py`; `/api/parameters` publica `max_generations: 200` (sin cambio de forma); `02-tecnico.md` §4, §6.2, §7 y §13 (v1.11). No se sube `ENGINE_VERSION` porque `/api/run` aún no se había publicado en producción; desde el cierre de M3, todo cambio que altere resultados sube la versión.
+- Aprobada por: Moisés.
