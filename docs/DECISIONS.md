@@ -131,3 +131,16 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: condicionar los términos secundarios a la producción (aptitud ~0.18, poco intuitiva); subir el peso del beneficio a 0.85 (cambia los pesos justificados); `B_alc` con tope en 1 (el AG dejaba de buscar más beneficio al alcanzar la estimación).
 - Impacto: `hexplore_engine/config.py` (constantes de búsqueda voraz, compartidas con §5.8), `hexplore_engine/fitness.py`, `hexplore_engine/layers.py`; `01-propuesta.md` §8.3 (v1.1); `02-tecnico.md` §4, §5.3, §5.5, §5.8 y §13 (v1.9). La aptitud puede superar 1 en teoría: el frontend no debe asumir un máximo de 1 (issue `cross-repo` en C3.2). La calibración de §9.3 no cambia.
 - Aprobada por: Moisés.
+
+## D23 · 2026-12-05 · Detalles de `/api/run` y `/api/parameters`
+- Contexto: §6.2 y §6.4 dejaban sin definir el alcance de `elapsed_ms`, el desempate de IDs, la escala del mapa de calor, la precisión de los números y cómo «reutilizar» el mapa.
+- Decisión:
+  1. `elapsed_ms` = tiempo total del motor en la petición (mapa, capas, `B_alc` y AG).
+  2. IDs `A1`, `A2`…: colmenas de mayor a menor; en empate, miel de mayor a menor y luego posición.
+  3. `scale_max` fijo `HEATMAP_SCALE_MAX = 2.0`: la intensidad T/K del top 3 llega a 3.5–4.8 solo en unas celdas pobres junto al apiario; con el máximo como escala, casi todo el mapa se vería pálido. Con 2.0, el valor 1 (demanda = floración) queda a la mitad y las tres soluciones comparten escala.
+  4. Precisión: aptitud, violación, fracciones e historial con 4 decimales; metros, kg y MXN con 1 decimal (respuesta de ~55–70 KB).
+  5. Caché en memoria de mapa, capas y `B_alc` para las últimas 16 semillas (parámetro de operación de la API, no del modelo).
+  6. `/api/parameters` toma sus valores de `config.py` (`k_max_kg_ha` = 0.6 / 4 ha; km = m / 1000) y no lleva `Cache-Control` inmutable.
+- Alternativas: `elapsed_ms` solo del AG; `scale_max` = máximo de cada solución; números sin redondear.
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/serialize.py`, `hexplore_api/`; `02-tecnico.md` §4, §6.2 y §6.4 (v1.10). La forma del contrato no cambia.
+- Aprobada por: Moisés.

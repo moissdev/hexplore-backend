@@ -113,5 +113,7 @@ GREEDY_START_HIVES = 20  # hives of a newly added apiary
 GREEDY_HIVES_STEP = 5  # hive tuning in {5, 10, ..., C_MAX}
 
 # --- Top-3 selection ----------------------------------------------------------
+HEATMAP_SCALE_MAX = 2.0  # T/K mapped to 0-255 over [0, 2]; 1 = demand equals flowering (D23)
+
 TOP_K = 3
 DUPLICATE_DISTANCE_M = 1_000  # chosen among every unique individual of the run (D21)
