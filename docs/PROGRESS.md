@@ -1,14 +1,33 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M2 · Modelo
-- Último checkpoint terminado: C2.1 (cierra M2 · Modelo)
-- Siguiente checkpoint: C3.1
+- Milestone: M3 · AG
+- Último checkpoint terminado: C3.1
+- Siguiente checkpoint: decisión pendiente sobre la calibración de la aptitud; después C3.2
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.6 · 03 v1.0
+- Versiones de documentos: 01 v1.0 · 02 v1.8 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C3.1
+- Hecho: `ga.py` (`run_ga` con inicialización, torneo de Deb, alineación de ranuras + BLX-α, mutación gaussiana y encendido/apagado, reparación, élite, paciencia/máximo/timeout, historial, `best_changes` y todos los individuos únicos) y `selection.py` (`greedy_matching`, `is_duplicate`, `top_distinct`). `max_evaluations` listo para C5.1. 33 pruebas nuevas (29 rápidas y 4 `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 256 pruebas en verde; `pytest -m slow` con 63 en verde, 1 *xfail* documentado (semilla 4821) y 1 *xpass* (semilla 1001). Corridas completas en 6 semillas: 2.6–5.8 s (criterio < 10 s), todas terminan por paciencia (114–248 generaciones), mejor solución factible y 3 configuraciones distintas en el top 3; misma semilla → mismo resultado.
+- Decisiones: D20 (detalles del AG y del top 3) y D21 (top 3 sobre todos los individuos únicos; se elimina `ARCHIVE_SIZE`). `02-tecnico.md` pasa a v1.8.
+- **Problema de modelo detectado (pendiente de decisión):** `B_ref` (D6) es ~5 veces el beneficio alcanzable (semilla 4821: B_ref 85 594 MXN; máximo factible encontrado ~16 900), así que el término de beneficio aporta ≤ 0.11 de 0.55 y dominan exposición, acceso y competencia. Resultado en 6 semillas (aptitud / apiarios / beneficio):
+
+  | Semilla | AG | Aleatoria (mismas evaluaciones) | Voraz (§5.8) |
+  |---|---|---|---|
+  | 4821 | 0.368 / 3 / 14 220 | 0.370 / 2 / 3 965 | 0.376 / 1 / 3 796 |
+  | 1001 | 0.368 / 4 / 18 915 | 0.355 / 2 / 6 446 | 0.371 / 2 / 7 128 |
+  | 1002 | 0.376 / 4 / 17 036 | 0.348 / 2 / 9 632 | 0.370 / 1 / 3 605 |
+  | 1003 | 0.395 / 5 / 20 332 | 0.349 / 2 / 8 106 | 0.360 / 1 / 3 820 |
+  | 1004 | 0.368 / 4 / 16 907 | 0.339 / 3 / 12 149 | 0.393 / 2 / 6 843 |
+  | 7 | 0.387 / 4 / 18 750 | 0.363 / 2 / 4 564 | 0.396 / 2 / 5 469 |
+
+  Un solo apiario pequeño junto a un camino obtiene casi gratis los puntos de exposición, acceso y competencia. Con el modelo actual no se cumpliría el criterio de éxito de `01-propuesta.md` §11. La prueba `test_ga_beats_random_search_with_the_same_evaluations` queda como *xfail* hasta resolverlo.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.8 y `DECISIONS.md` (D13–D21) al frontend; subir `02-tecnico.md` v1.8 al proyecto de Claude.
+- Siguiente paso concreto: decidir con Moisés cómo recalibrar la aptitud (cambio de modelo, D22) antes de exponerla en `/api/run` (C3.2).
 
 ### 2026-12-05 · C2.1
 - Hecho: `model.py` (`Apiary`, `evaluate`, `evaluate_detailed` con miel, exposición, distancia a camino y fracción compartida por apiario, más la intensidad T/K para el mapa de calor) y `fitness.py` (`decode`, `violation`, `fitness`, `score_chromosome`, `deb_better`, `sort_key`). Redondeo de colmenas `floor(h + 0.5)` (D19). 56 pruebas nuevas (55 rápidas y 1 de desempeño `slow`).
