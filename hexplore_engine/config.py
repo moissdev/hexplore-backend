@@ -44,8 +44,26 @@ VALID_RANGES = {
     "cultivos": (0.15, 0.25),
     "agua": (0.02, 0.05),
     "urbana": (0.02, 0.05),
+    "intensiva_de_cultivos": (0.30, 0.50),  # D16, from 01-propuesta.md §4.2
 }
 MAX_MAP_ATTEMPTS = 20
+
+# --- Map generator details (§5.2, D16) ----------------------------------------
+NOISE_SCALE_RANGE_M = (4_000.0, 6_000.0)  # base scale, drawn per field
+RIVER_SOURCE_QUANTILE = 0.90  # river starts in the highest 10 % of elevation
+TOWN_ELEVATION_QUANTILES = (0.30, 0.70)
+TOWN_MIN_SEPARATION_M = 6_000
+TOWN_RADIUS_RANGE_M = (1_000.0, 1_500.0)
+URBAN_NOISE_AMPLITUDE = 0.5  # urban score factor: 1 + amplitude * (noise - 0.5)
+ROAD_SLOPE_WEIGHT = 4.0  # road cost = 1 + weight * normalized slope
+ROAD_WATER_COST = 20.0
+ROAD_EXISTING_COST = 0.3
+EDGE_ROADS_RANGE = (1, 2)
+PARCEL_SIDE_RANGE = (3, 8)  # cells per side
+PARCEL_ROAD_DECAY_M = 1_500
+INTENSIVE_GROUP_RADIUS_M = 1_000
+SELVA_NEAR_INTENSIVE_M = 2_000  # validation: some selva within this distance of intensiva
+SELVA_FAR_FROM_ROAD_M = 3_000  # validation: some selva at least this far from any road
 
 # --- Noise (§5.2 step 1, D14) -------------------------------------------------
 NOISE_OCTAVES = 4
