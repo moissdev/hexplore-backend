@@ -3,6 +3,14 @@ name = "hexplore-backend"
 version = "1.0.0"
 description = "Hexplore engine and API: evolutionary apiary placement with a genetic algorithm."
 requires-python = ">=3.12,<3.13"
+# Production dependencies. Vercel installs them from here, not from requirements.txt (D18).
+# Keep them identical to requirements.txt: tests/test_dependencies.py checks it.
+dependencies = [
+    "fastapi==0.165.0",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "pydantic==2.14.4",
+]
 
 [tool.ruff]
 line-length = 100

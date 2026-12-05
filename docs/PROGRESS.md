@@ -5,10 +5,19 @@
 - Último checkpoint terminado: C1.3 (cierra M1 · Mapa)
 - Siguiente checkpoint: C2.1
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.4 · 03 v1.0
+- Versiones de documentos: 01 v1.0 · 02 v1.5 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · Corrección del despliegue de M1 (D18)
+- Problema: tras fusionar M1 en `main`, producción respondía 404. Moisés cambió el Framework Preset de Vercel de «Other» a «FastAPI» (Settings → Build and Deployment); desde entonces la función se crea, pero fallaba al arrancar con `ModuleNotFoundError: No module named 'fastapi'` (500 `FUNCTION_INVOCATION_FAILED`). El log de compilación mostraba «Installing required dependencies from pyproject.toml»: Vercel lee `[project].dependencies` y, como `pyproject.toml` no las declaraba, no instaló nada.
+- Hecho: dependencias de producción fijadas en `pyproject.toml` (idénticas a `requirements.txt`) y `tests/test_dependencies.py` para que no diverjan. `02-tecnico.md` pasa a v1.5 (§3.1, §11, §13).
+- Verificado: ruff sin errores; `pytest -m "not slow"` con 172 pruebas en verde; `pytest -m slow` con 60 en verde. Simulación de Vercel: entorno limpio con Python 3.12 y `uv` instalando solo desde `pyproject.toml` (sin `requirements*.txt`); `app.py` importa y `uvicorn` sirve `/api/health` (200), `/api/map?seed=4821` (200, `Cache-Control` inmutable) y `seed=-1` (422).
+- Decisiones: D18 (dependencias de producción también en `pyproject.toml`).
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.5 y `DECISIONS.md` (D13–D18) al frontend; subir `02-tecnico.md` v1.5 al proyecto de Claude. Tras fusionar en `main`, comprobar `/api/health` y `/api/map` en https://hexplore-backend.vercel.app.
+- Notas: el proyecto de Vercel tiene Vercel Authentication en todas las vistas previas (solo el dominio de producción es público). Cuando el frontend en vista previa llame al backend en vista previa recibirá un error de autenticación; resolverlo en C3.3/C4.4.
+- Siguiente paso concreto: C2.1, `model.py` y `fitness.py` (§5.4–5.5).
 
 ### 2026-12-05 · C1.3
 - Hecho: `layers.py` con `build_layers(grid) -> EvalLayers` (potential, risk, prohibited, capacity, road_dist_m, denominator, b_ref; kernel 61 × 61 compartido y de solo lectura); `serialize.py` (`encode_grid`, `decode_grid`, `map_to_dict`); `GET /api/map` con los modelos Pydantic de §6.3, `Cache-Control` inmutable, 422 por semilla inválida y 500 `MAP_GENERATION_FAILED` sin detalles internos; `hexplore_engine/__init__.py` expone las funciones públicas. 40 pruebas nuevas (37 rápidas y 3 de desempeño `slow`).
