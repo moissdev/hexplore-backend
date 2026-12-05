@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.6 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.8 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -190,7 +190,7 @@ TIMEOUT_S = 25.0
 EVAL_BUDGET = 30_000                       # para experimentos y referencias
 
 # Selección de los tres mejores
-TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000;  ARCHIVE_SIZE = 50
+TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000
 ```
 
 ## 5. Algoritmos del motor
@@ -269,11 +269,12 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 - **Reemplazo:** generacional con élite de 2.
 - **Paro:** `MAX_GENERATIONS`, o `PATIENCE` generaciones sin que el mejor (según Deb) mejore más de `IMPROVEMENT_EPS`, o `TIMEOUT_S` (se devuelve lo mejor encontrado con `stop_reason = "timeout"`).
 - **Historial por generación:** aptitud mejor/promedio/peor, proporción de factibles y, **solo cuando cambia el mejor**, sus apiarios.
-- **Archivo:** se conservan hasta `ARCHIVE_SIZE` mejores individuos únicos vistos en toda la corrida (para el top 3).
+- **Archivo:** se conservan **todos** los individuos únicos (por configuración decodificada) vistos en la corrida, para el top 3 (D21: con solo los 50 mejores, al converger la población casi siempre quedaba una sola configuración distinta).
+- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` (nunca en la API).
 
 ### 5.7 Tres mejores distintos (`selection.py`)
 
-Del archivo ordenado por Deb, se toma el primero y luego cada siguiente que **no** sea duplicado de uno ya elegido. Duplicado = mismo número de apiarios activos y, tras emparejar por cercanía, cada apiario a < 1 000 m de su equivalente. Si no hay 3 distintos, se devuelven los que haya.
+De todos los individuos únicos de la corrida, ordenados por Deb (D21), se toma el primero y luego cada siguiente que **no** sea duplicado de uno ya elegido. Duplicado = mismo número de apiarios activos y, tras emparejar por cercanía (emparejamiento voraz por distancia, D20), cada apiario a < 1 000 m de su equivalente. Si no hay 3 distintos, se devuelven los que haya.
 
 ### 5.8 Referencias (`baselines.py`, solo para experimentos)
 
@@ -511,3 +512,5 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D17 | `v` opcional y sin validar; `road_dist_m` exacta al centro de la celda fina de camino | Una pestaña con versión vieja no falla; la distancia no se exagera hasta 100 m |
 | D18 | Dependencias de producción también en `pyproject.toml` | Vercel instala desde `pyproject.toml` e ignora `requirements.txt` |
 | D19 | Colmenas redondeadas con `floor(h + 0.5)` | El redondeo al par de Python/NumPy no es monótono (2.5 → 2, 3.5 → 4) |
+| D20 | Detalles de operadores, historial, conteos y top 3 del AG | Resolver ambigüedades de §5.6–5.7 |
+| D21 | Top 3 elegido entre todos los individuos únicos; se elimina `ARCHIVE_SIZE` | Con 50 entradas, la población convergida dejaba una sola configuración distinta |
