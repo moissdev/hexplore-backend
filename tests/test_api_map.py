@@ -86,6 +86,7 @@ def test_map_generation_failure_returns_contract_error(monkeypatch: pytest.Monke
         raise MapGenerationError(f"seed {seed}: internal details that must not leak")
 
     monkeypatch.setattr(routes, "generate_map", fail)
+    routes.prepared_map.cache_clear()  # the map of seed 3 may already be cached
     response = client.get("/api/map", params={"seed": 3})
     assert response.status_code == 500
     body = response.json()
