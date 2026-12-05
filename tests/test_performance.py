@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from hexplore_engine.config import FINE_CELL_M, FINE_N
+from hexplore_engine.mapgen import generate_map
 from hexplore_engine.noise import fractal_noise
 from hexplore_engine.pathfinding import astar
 
@@ -18,6 +19,7 @@ pytestmark = pytest.mark.slow
 
 ASTAR_SEARCH_LIMIT_S = 0.5  # generous per-search ceiling; typical local value is ~0.1 s
 NOISE_FIELD_LIMIT_S = 0.1  # typical local value is ~0.01 s
+MAP_GENERATION_TARGET_S = 1.0  # §7: GET /api/map generation target (limit 3 s)
 
 
 def realistic_cost_grid(seed: int) -> np.ndarray:
@@ -55,3 +57,9 @@ def test_astar_search_is_fast_with_existing_roads(seed: int) -> None:
         cost[cell] = 0.3  # cheap existing road weakens the heuristic: worst realistic case
     elapsed = best_time(lambda: astar(cost, (30, 160), (170, 40)))
     assert elapsed < ASTAR_SEARCH_LIMIT_S
+
+
+@pytest.mark.parametrize("seed", [4821, 1001, 1002])
+def test_map_generation_meets_target(seed: int) -> None:
+    elapsed = best_time(lambda: generate_map(seed), repeats=2)
+    assert elapsed < MAP_GENERATION_TARGET_S
