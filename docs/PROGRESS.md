@@ -1,0 +1,47 @@
+# Bitácora de avance — hexplore-backend
+
+## Estado actual
+- Milestone: M1 · Mapa
+- Último checkpoint terminado: C1.3 (cierra M1 · Mapa)
+- Siguiente checkpoint: C2.1
+- Versión del motor: 1.0.0
+- Versiones de documentos: 01 v1.0 · 02 v1.4 · 03 v1.0
+- Issues cross-repo abiertos: ninguno
+
+## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C1.3
+- Hecho: `layers.py` con `build_layers(grid) -> EvalLayers` (potential, risk, prohibited, capacity, road_dist_m, denominator, b_ref; kernel 61 × 61 compartido y de solo lectura); `serialize.py` (`encode_grid`, `decode_grid`, `map_to_dict`); `GET /api/map` con los modelos Pydantic de §6.3, `Cache-Control` inmutable, 422 por semilla inválida y 500 `MAP_GENERATION_FAILED` sin detalles internos; `hexplore_engine/__init__.py` expone las funciones públicas. 40 pruebas nuevas (37 rápidas y 3 de desempeño `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 169 pruebas en verde; `pytest -m slow` con 60 pruebas en verde; `uvicorn` sirve `/api/map?seed=4821` con el encabezado de caché y 422 con `seed=-1`.
+- Desempeño (contenedor de 2 núcleos): capas ~11 ms; `GET /api/map` ~120 ms por petición; respuesta de ~53 KB. Contrato §6.3 cumplido y generación < 1 s.
+- Decisiones: D17 (`v` opcional y sin validar; `road_dist_m` exacta con `cKDTree`). `02-tecnico.md` pasa a v1.4.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.4 y `DECISIONS.md` (D13–D17) al repositorio del frontend y subir `02-tecnico.md` v1.4 al proyecto de Claude. Con C1.3 se cierra M1: corresponde el PR de milestone `develop` → `main`.
+- Siguiente paso concreto: C2.1, `model.py` y `fitness.py` (§5.4–5.5) con invariantes y pruebas de calibración de `01-propuesta.md` §9.3.
+
+### 2026-12-05 · C1.2
+- Hecho: `mapgen.py` con los pasos 1–8 de §5.2 según D16: campos de elevación y humedad; lagos por cuantil y un cauce; poblados y mancha urbana por puntaje (exactamente 3.5 %); caminos con A* (árbol de expansión mínima + arista extra + 1–2 caminos al borde); parcelas ponderadas por distancia a camino y humedad; grupos intensivos sin encadenamiento; vegetación por cuantiles de humedad; suavizado de mayoría; validación y reintentos. API pública: `generate_map(seed) -> MapResult` (`grid`, `towns`, `proportions`, `attempts`), `validate_map`, `zone_proportions` y `MapGenerationError`. 57 pruebas nuevas (37 rápidas, 50 semillas `slow` y 3 de desempeño `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 132 pruebas en verde; `pytest -m slow` con 57 pruebas en verde. Las 50 semillas (1000–1049) son válidas al primer intento.
+- Desempeño (contenedor de 2 núcleos): ~0.13 s por mapa de media y 0.18 s el peor caso en 50 semillas (objetivo < 1 s). No hizo falta A* ponderado.
+- Decisiones: D16 (detalles del generador). `02-tecnico.md` pasa a v1.3.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.3 y `DECISIONS.md` (D13–D16) al repositorio del frontend y subir `02-tecnico.md` v1.3 al proyecto de Claude.
+- Notas: en la revisión visual, la mancha urbana sale casi circular (el ruido de modulación usa la escala de 4–6 km, mucho mayor que el radio del poblado) y algunos poblados quedan junto al borde del mapa. Ambos son ajustes estéticos opcionales que requieren una decisión.
+- Siguiente paso concreto: C1.3, `layers.py` (§5.3) y `GET /api/map` (§6.3) con generación < 1 s.
+
+### 2026-12-03 · C1.1
+- Hecho: `config.py` con todas las constantes de §4 (una por línea) más las de D14; `rng.py` (`validate_seed`, `map_rng`, `ga_rng`, `baseline_rng` según §5.1); `noise.py` (Perlin vectorizado con gradientes aleatorios, suavizado quíntico y desplazamiento aleatorio por octava; `fractal_noise` normalizado a [0, 1]); `pathfinding.py` (A* de 8 vecinos con heurística octil admisible, desempates deterministas, `path_cost` y `octile_distance`). 93 pruebas nuevas, entre ellas una que compara `config.py` contra el bloque de §4 del documento y otra que compara el A* contra un Dijkstra de referencia en 25 cuadrículas aleatorias.
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 95 pruebas en verde; `pytest -m slow` con 4 pruebas en verde.
+- Desempeño (contenedor de 2 núcleos): campo de ruido de 200 × 200 con 4 octavas en ~10 ms; A* sobre 200 × 200 con agua y un camino previo de costo 0.3 en ~90 ms por búsqueda (~0.1–0.13 s en el peor caso medido).
+- Decisiones: D14 (dominio de semilla y parámetros del ruido en `config.py`, lacunaridad 2.0) y D15 (A* con 8 vecinos). `02-tecnico.md` pasa a v1.2.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.2 y `DECISIONS.md` (D13–D15) al repositorio del frontend y subir `02-tecnico.md` v1.2 al proyecto de Claude (la v1.1 ya está en el proyecto).
+- Notas:
+  - NumPy rellena con ceros la entropía de `SeedSequence`, así que `[seed, 1]` y `[seed, 1, 0]` dan el mismo flujo: con §5.1 tal como está, la corrida experimental 0 del AG reproduce la corrida normal de esa semilla. Queda documentado en `tests/test_rng.py`; no afecta el uso normal.
+  - Riesgo para C1.2: con unas 5 búsquedas A* por mapa, los caminos consumen ~0.5 s del objetivo de < 1 s de `GET /api/map`. Si el generador completo no cabe, opciones a decidir: A* ponderado (W > 1, caminos casi óptimos y mucho más rápido) o buscar sobre una cuadrícula más gruesa.
+- Siguiente paso concreto: C1.2, implementar `mapgen.py` según §5.2 (agregar a `config.py` la escala de 4–6 km y los costos de caminos 4, 20 y 0.3) con la validación de 50 semillas.
+
+### 2026-12-03 · C0.1
+- Hecho: estructura base de `02-tecnico.md` §3.1 (sin módulos de checkpoints futuros); `CLAUDE.md`; copias canónicas en `docs/`, `DECISIONS.md` y esta bitácora; `pyproject.toml` (ruff + pytest con marcador `slow`); `requirements.txt` y `requirements-dev.txt` con versiones fijadas; `hexplore_engine/config.py` con `ENGINE_VERSION`; FastAPI con `GET /api/health` (`app.py`, `hexplore_api/routes.py`, `hexplore_api/schemas.py`); 6 pruebas (contrato de `/api/health` y aislamiento del motor respecto de FastAPI).
+- Verificado: con Python 3.12, `ruff check .` sin errores, `pytest -m "not slow"` con 6 pruebas en verde, y `uvicorn app:app --port 8000` responde `{"status":"ok","engine_version":"1.0.0"}` en `/api/health`.
+- Decisiones: D13 (`uvicorn` como dependencia de desarrollo).
+- Pendientes de sincronización: sincronizar `02-tecnico.md` v1.1 (§1 agrega `uvicorn`, D13) con el repositorio del frontend y con el proyecto de Claude; copiar `DECISIONS.md` (con D13) al repositorio del frontend.
+- Notas: Starlette emite `StarletteDeprecationWarning` porque `TestClient` usa `httpx` (sugiere `httpx2`). Es solo una advertencia; se mantiene `httpx` porque §1 lo especifica. Si se vuelve error en una versión futura, se registrará la decisión.
+- Siguiente paso concreto: C1.1, completar `config.py` con §4 e implementar `rng.py`, `noise.py` y `pathfinding.py` con sus pruebas.

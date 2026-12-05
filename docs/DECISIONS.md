@@ -1,0 +1,84 @@
+# Registro de decisiones
+
+Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecnico.md` §13.
+
+## D1 · Ejecución completa + reproducción (sin streaming)
+- Razón: corrida corta; permite pausar y retroceder al presentar; funciona en cualquier hosting; habilita caché.
+
+## D2 · Doble resolución (100 m visual, 200 m evaluación)
+- Razón: contornos detallados sin cuadruplicar el costo (≈5 s frente a ≈18 s medidos).
+
+## D3 · Proporciones por cuantiles
+- Razón: cualquier semilla respeta exactamente las proporciones.
+
+## D4 · Semilla única deriva mapa y AG
+- Razón: reproducibilidad total; facilita demostración y pruebas.
+
+## D5 · Reglas de Deb + aptitud ponderada
+- Razón: la prioridad de la factibilidad no depende de los pesos.
+
+## D6 · `B_ref` = beneficio potencial del mapa
+- Razón: escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban).
+
+## D7 · Aptitud 0 sin apiarios activos
+- Razón: evita premiar la solución vacía.
+
+## D8 · Motor puro separado de la API
+- Razón: pruebas sencillas y experimentos locales.
+
+## D9 · Dos proyectos Vercel + rewrites
+- Razón: mismo origen sin CORS.
+
+## D10 · Sin base de datos
+- Razón: el resultado depende solo de la semilla.
+
+## D11 · Dos repositorios (backend y frontend)
+- Razón: separación clara de sesiones y despliegues; el contrato de la API es la única dependencia entre ambos.
+
+## D12 · El frontend obtiene `ENGINE_VERSION` de la API
+- Razón: actualizar el motor no exige cambios en el frontend.
+
+## D13 · 2026-12-03 · `uvicorn` como dependencia de desarrollo
+- Contexto: `02-tecnico.md` §3.3 y `CLAUDE.md` usan `uvicorn app:app --reload --port 8000` para el servidor local, pero §1 no lista `uvicorn` entre las dependencias de desarrollo.
+- Decisión: agregar `uvicorn` a `requirements-dev.txt` (solo desarrollo; Vercel no lo necesita).
+- Alternativas: `fastapi[standard]` (arrastra más paquetes de los necesarios); no incluirlo (el comando documentado no funcionaría tras `pip install -r requirements-dev.txt`).
+- Impacto: `requirements-dev.txt`; `02-tecnico.md` §1 debe agregar `uvicorn` a «Dependencias de desarrollo» (v1.1). Sin cambios de contrato ni de constantes.
+- Aprobada por: Moisés.
+
+## D14 · 2026-12-03 · Dominio de la semilla y parámetros del ruido en `config.py`
+- Contexto: `02-tecnico.md` exige que toda constante numérica viva en `config.py` (§4), pero el dominio de la semilla (§5.1) y los parámetros del ruido (§5.2, paso 1) solo aparecían en el texto. La lacunaridad (multiplicador de frecuencia entre octavas) no estaba definida.
+- Decisión: agregar `SEED_MIN = 0`, `SEED_MAX = 2**31 - 1`, `NOISE_OCTAVES = 4`, `NOISE_PERSISTENCE = 0.5` y `NOISE_LACUNARITY = 2.0` a `config.py` y a §4. Las demás constantes del generador (escala de 4–6 km, costos de caminos) se agregarán en C1.2, donde se usan.
+- Alternativas: dejarlas como literales en `rng.py` y `noise.py` (rompe la regla de un solo lugar para las constantes); otra lacunaridad (2.0 es el valor estándar del ruido fractal).
+- Impacto: `hexplore_engine/config.py`; `02-tecnico.md` §4 y §5.2 (v1.2). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D15 · 2026-12-03 · A* con 8 vecinos
+- Contexto: `02-tecnico.md` §5.2 no definía la conectividad del A* que traza los caminos; afecta su forma y la validación de conectividad entre poblados.
+- Decisión: 8 vecinos. El costo de un paso es el costo de la celda destino por la longitud del paso (1 ortogonal, √2 diagonal). La heurística es la distancia octil por el costo mínimo de la matriz, que es admisible.
+- Alternativas: 4 vecinos (caminos en escalera, más largos y con más celdas de camino, lo que eleva la proporción de `camino`).
+- Impacto: `hexplore_engine/pathfinding.py`; `02-tecnico.md` §5.2 (v1.2). La validación de conectividad de C1.2 debe usar la misma vecindad de 8.
+- Aprobada por: Moisés.
+
+## D16 · 2026-12-05 · Detalles del generador del mapa (§5.2)
+- Contexto: §5.2 dejaba sin definir varios detalles del generador y sus valores numéricos no estaban en `config.py`. Un prototipo mostró que agrupar parcelas de forma encadenada (≤ 1 km entre parcelas vecinas) forma un grupo con el 34–51 % de los cultivos, lo que hace incontrolable la fracción intensiva.
+- Decisión:
+  1. Pasar a `config.py` (y a §4) todos los valores de §5.2: escala del ruido, cuantiles y separación de poblados, radio urbano, costos de caminos, caminos al borde, tamaño de parcelas, decaimiento por distancia a camino, radio de grupos intensivos y distancias de validación.
+  2. Elevación y humedad sortean cada una su escala en [4, 6] km.
+  3. Pendiente = magnitud del gradiente de la elevación normalizada a [0, 1] (dividida entre su máximo).
+  4. Cauce: nace en una celda al azar con elevación ≥ cuantil 0.90 y avanza a la vecina más baja no visitada (aunque suba) hasta el borde o un lago.
+  5. Mancha urbana por puntaje `min_i(d_i/r_i)·(1 + 0.5·(ruido − 0.5))`, tomando las celdas de menor puntaje hasta `TARGETS["urbana"]`.
+  6. Caminos: puente sobre el agua (se pinta `camino`); dentro de la mancha urbana la celda sigue `urbana` y cuenta como red para la validación; el segundo camino al borde va al segundo borde más cercano del mismo poblado.
+  7. Parcelas centradas en la celda sorteada; solo pintan celdas libres; se detiene al alcanzar el objetivo.
+  8. Grupos intensivos sin encadenamiento (parcelas a ≤ 1 km del centro de una parcela semilla) y nueva validación `intensiva_de_cultivos` ∈ [0.30, 0.50] (`01-propuesta.md` §4.2).
+  9. Suavizado: una pasada; solo cuentan las vecinas de vegetación; en empate se conserva la clase.
+- Valores nuevos: `RIVER_SOURCE_QUANTILE = 0.90` y `URBAN_NOISE_AMPLITUDE = 0.5`.
+- Alternativas: agrupamiento encadenado (descartado por el grupo gigante); pendiente sin normalizar (≈ 0.01, el término 4·pendiente no pesaría).
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/mapgen.py`; `02-tecnico.md` §4 y §5.2 (v1.3). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D17 · 2026-12-05 · Parámetro `v` y definición de `road_dist_m`
+- Contexto: §6.3 no definía qué hace el backend si `v` no coincide con `ENGINE_VERSION`; §5.3 pedía la distancia «a la celda de camino más cercana» sobre la cuadrícula de evaluación, cuyas celdas (200 m) no son camino o no camino.
+- Decisión: `v` es opcional y no se valida (solo cambia la URL para invalidar la caché); vale para `/api/map` y `/api/run`. `road_dist_m` es la distancia euclidiana exacta del centro de cada celda de evaluación al centro de la celda fina de camino más cercana, calculada con `scipy.spatial.cKDTree`.
+- Alternativas: responder 422 si `v` no coincide (frágil durante un despliegue); marcar como camino toda celda de evaluación con alguna celda fina de camino y aplicar la transformada de distancia (exagera la cercanía hasta 100 m).
+- Impacto: `hexplore_engine/layers.py`, `hexplore_api/routes.py`; `02-tecnico.md` §5.3 y §6.3 (v1.4). Sin cambios en la forma de las respuestas.
+- Aprobada por: Moisés.
