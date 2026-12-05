@@ -1,14 +1,23 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M1 · Mapa
-- Último checkpoint terminado: C1.3 (cierra M1 · Mapa)
-- Siguiente checkpoint: C2.1
+- Milestone: M2 · Modelo
+- Último checkpoint terminado: C2.1 (cierra M2 · Modelo)
+- Siguiente checkpoint: C3.1
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.5 · 03 v1.0
+- Versiones de documentos: 01 v1.0 · 02 v1.6 · 03 v1.0
 - Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C2.1
+- Hecho: `model.py` (`Apiary`, `evaluate`, `evaluate_detailed` con miel, exposición, distancia a camino y fracción compartida por apiario, más la intensidad T/K para el mapa de calor) y `fitness.py` (`decode`, `violation`, `fitness`, `score_chromosome`, `deb_better`, `sort_key`). Redondeo de colmenas `floor(h + 0.5)` (D19). 56 pruebas nuevas (55 rápidas y 1 de desempeño `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 227 pruebas en verde; `pytest -m slow` con 61 en verde. **Calibración idéntica a `01-propuesta.md` §9.3**: selva 34 colmenas, 25.3 kg/colmena, sobrecarga 0.16, 9 171 MXN; intensiva 24 / 4 919; matorral 21 / 3 497; cultivo bajo 17 / 2 086; pastizal no rentable (−2 168); dos apiarios de 30 colmenas a 2 / 4 / 6 km: 1 147 / 6 462 / 13 768 MXN con sobrecarga 0.31 / 0.25 / 0.17. Invariantes de §8.1 en verde.
+- Desempeño (contenedor de 2 núcleos): ~0.22 ms por evaluación con 8 apiarios (referencia de §5.4: ~0.16 ms). La optimización (rectángulo envolvente y productos punto) dio resultados idénticos a la implementación directa (diferencia relativa ≤ 4·10⁻¹⁴).
+- Decisiones: D19 (redondeo mitad hacia arriba). `02-tecnico.md` pasa a v1.6.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.6 y `DECISIONS.md` (D13–D19) al frontend y subir `02-tecnico.md` v1.6 al proyecto de Claude. Con C2.1 se cierra M2: corresponde el PR de milestone `develop` → `main`.
+- Notas: con ~0.22 ms por evaluación, una corrida típica del AG (~19 000 evaluaciones) tomaría ~4 s más la sobrecarga del propio AG; C3.1 medirá la corrida completa contra el límite de 10 s.
+- Siguiente paso concreto: C3.1, `ga.py` y `selection.py` (§5.6–5.7).
 
 ### 2026-12-05 · Corrección del despliegue de M1 (D18)
 - Problema: tras fusionar M1 en `main`, producción respondía 404. Moisés cambió el Framework Preset de Vercel de «Other» a «FastAPI» (Settings → Build and Deployment); desde entonces la función se crea, pero fallaba al arrancar con `ModuleNotFoundError: No module named 'fastapi'` (500 `FUNCTION_INVOCATION_FAILED`). El log de compilación mostraba «Installing required dependencies from pyproject.toml»: Vercel lee `[project].dependencies` y, como `pyproject.toml` no las declaraba, no instaló nada.
