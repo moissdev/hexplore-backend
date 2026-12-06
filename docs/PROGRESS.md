@@ -1,14 +1,21 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M5 · Evaluación experimental (C5.1 terminado; criterio de M5 cumplido)
-- Último checkpoint terminado: C5.1
-- Siguiente checkpoint: cierre de M5 (PR `develop` → `main`); después C6.1 (M6, sesión de Documentación). C5.2 (perfiles de pesos, D60) se omite por ahora por decisión de Moisés
+- Milestone: M6 · Cierre (C6.1 terminado; se cierra con el PR `develop` → `main` y la etiqueta `v1.0.0`)
+- Último checkpoint terminado: C6.1
+- Siguiente checkpoint: ninguno; versión 1.0.0 cerrada. Pendiente fuera del repositorio: reporte en la plantilla de Overleaf (D61). Trabajo futuro: perfiles de pesos (C5.2, D60)
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.17 · 03 v1.0 · DECISIONS D1–D60
-- Issues cross-repo abiertos: ninguno
+- Versiones de documentos: 01 v1.1 · 02 v1.18 · 03 v1.0 · DECISIONS D1–D61
+- Issues cross-repo abiertos: ninguno en ninguno de los dos repositorios
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-06 · C6.1 (sesión de Documentación)
+- Hecho: `02-tecnico.md` v1.18 (§5.4 con el costo medido por evaluación, ~0.15 ms con 4 apiarios y ~0.25 ms con 8; §7 con los tiempos de producción de `/api/run`, 7.9–13.3 s la primera vez por semilla; §13); D61; README final (qué hace el motor, resultados de la evaluación, estructura, versión 1.0.0 y autoría). La sincronización de `02` v1.18 y `DECISIONS.md` D1–D61 con el frontend se hace en la misma sesión (rama `docs/c6.1-cierre` de ese repositorio).
+- Verificado: `ruff check .` sin errores; `pytest -m "not slow"` en verde, incluida la comparación de `config.py` con §4; los cuatro documentos canónicos son idénticos en ambos repositorios.
+- Decisiones: D61 (cierre de la versión 1.0.0; reporte en la plantilla de Overleaf del profesor y sin presentación con diapositivas por ahora).
+- Pendientes de sincronización: subir `02-tecnico.md` v1.18 al proyecto de Claude al fusionar.
+- Siguiente paso concreto: PR `develop` → `main` (M6), etiqueta `v1.0.0` y Release.
 
 ### 2026-12-06 · C5.1
 - Hecho: `hexplore_engine/baselines.py` con `random_search` (`EVAL_BUDGET` cromosomas con la distribución inicial del AG y `baseline_rng(seed, k)`) y `greedy_search` (submalla cada 4 celdas, apiarios de 20 colmenas, ajuste en {5…60}, comparación de Deb, determinista); `run_ga(..., timeout_s=None)` para experimentos (por defecto `TIMEOUT_S`); `scripts/run_experiments.py` (procesos con `spawn`, `--seeds`, `--runs`, `--budget`, `--workers`, `--out`, `--summary-only`) que escribe `results/experiments.csv` y `results/summary.md`; sección del README. 27 pruebas nuevas (`tests/test_baselines.py`, `tests/test_run_experiments.py` y 2 en `tests/test_ga.py`).

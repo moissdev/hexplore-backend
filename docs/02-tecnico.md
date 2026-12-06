@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.17 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.18 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -260,7 +260,7 @@ Para cada apiario activo `i` en la celda `(ci, cj)` con `n_i` colmenas (redondea
 
 Métricas según `01-propuesta.md`, sección 7. La posición continua se reporta tal cual; para la producción se usa el centro de la celda de evaluación.
 
-Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No** recalcular capas ni kernel por evaluación.
+Desempeño de referencia: ~0.15 ms por evaluación con 4 apiarios y ~0.25 ms con 8 (medido en dic. 2026; el primer estimado de diseño era ~0.16 ms con 8) (D61). **No** recalcular capas ni kernel por evaluación.
 
 ### 5.5 Aptitud y comparador (`fitness.py`)
 
@@ -413,6 +413,8 @@ Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa 
 | Animación de la evolución | 60 cuadros/s | Solo se redibujan marcadores y gráficas |
 
 Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`). **Aplicado en su lugar (D24):** `MAX_GENERATIONS = 200`. En Vercel, `/api/run` resultó ~1.3 veces más lento que en local y llegó a 10.9 s; con el tope, el peor caso estimado baja a ~8.6 s sin pérdida de aptitud (≤ 0.0003 en 1 de 11 mapas). `POP_SIZE = 80` bajaba el tiempo medio pero no el peor caso. Medición: `python scripts/benchmark.py --base-url <URL>`.
+
+**Medido en producción (dic. 2026, D61):** la instancia de producción resultó ~1.35 veces más lenta que la vista previa con el mismo código, y `/api/run` tarda de 7.9 a 13.3 s la primera vez que se pide cada semilla (1001: 7.9 s por paciencia; 4821: 10.5–11.7 s y 1007: 11.9–13.3 s, ambas en 200 generaciones). Las semillas que llegan al tope de generaciones superan el objetivo de 10 s, pero quedan lejos del corte de 25 s; desde la segunda petición responde la caché del CDN en menos de 1 s. Por eso se precargan las semillas de demostración antes de presentar (D57). Ajustes posibles no aplicados: `MAX_GENERATIONS = 150` (cambiaría resultados y `ENGINE_VERSION`) o más CPU en Vercel.
 
 ## 8. Estrategia de pruebas
 
@@ -598,3 +600,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D58 | Ícono propio `app/icon.svg` | Identidad en la pestaña; evita el 404 de `/favicon.ico` |
 | D59 | `vitest.config.mts` | Quita el aviso de Vite sobre ESM en un paquete CommonJS |
 | D60 | Detalles de la evaluación experimental: AG con paro de producción + tope de evaluaciones y sin límite de tiempo, voraz una vez por mapa, generación al 95 %, Mann–Whitney | Resolver ambigüedades de §5.8, §9 y `01-propuesta.md` §11 sin cambiar `/api/run` |
+| D61 | Cierre de la versión 1.0.0: tiempos medidos en §5.4 y §7, etiqueta `v1.0.0` y Release en ambos repositorios; reporte y presentación fuera de C6.1 | Documentar lo medido y marcar una versión estable sin cambiar el código |
