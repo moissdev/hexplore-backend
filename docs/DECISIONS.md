@@ -396,3 +396,20 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: dejar el aviso.
 - Impacto: `vitest.config.mts`; `02-tecnico.md` §3.2 (v1.16).
 - Aprobada por: Moisés.
+
+## D60 · 2026-12-06 · Detalles de la evaluación experimental (C5.1)
+- Contexto: §5.8, §9 y `01-propuesta.md` §11 no definen cómo se detiene el AG en los experimentos, qué hacer con el límite de 25 s, cuántas veces corre la voraz (que es determinista), cómo se mide la «generación al 95 %», qué significa «supera» ni el formato de las salidas.
+- Decisión:
+  1. El AG conserva los criterios de paro de producción (200 generaciones o paciencia) más un tope de `EVAL_BUDGET` evaluaciones, con `ga_rng(seed, k)` y k = 0…29. Así se evalúa el algoritmo desplegado: usa a lo sumo ~19 700 evaluaciones, frente a las 30 000 de la búsqueda aleatoria.
+  2. En los experimentos, el AG corre sin el límite de 25 s: `run_ga` recibe `timeout_s` (por defecto `TIMEOUT_S`, sin cambio para la API) y el script pasa `None`, para que la carga de la máquina no corte corridas.
+  3. La heurística voraz es determinista: se ejecuta una vez por mapa y se reporta con n = 1 y desviación 0.
+  4. La búsqueda aleatoria usa `random_individual_genes` del AG con `baseline_rng(seed, k)` y conserva el mejor según Deb (en empate, el primero).
+  5. Generación al 95 % (solo AG): primera generación en la que el mejor es factible (`feasible_ratio > 0`) y `best ≥ 0.95 · best final`; vacía si el mejor final es infactible. Para las referencias, «—».
+  6. Criterio de éxito por mapa: el AG supera a la aleatoria si su media es mayor y la prueba de Mann–Whitney unilateral da p < 0.05 (`scipy.stats`, sin dependencias nuevas); iguala o supera a la voraz si su media es ≥ al valor de la voraz (también se reporta el % de corridas que la igualan o superan). Éxito global: aleatoria en todos los mapas y voraz en más de la mitad.
+  7. Media y desviación de la aptitud sobre todas las corridas, junto con el % de factibles; el resumen señala cualquier corrida infactible.
+  8. `results/experiments.csv`: una fila por corrida con `map_seed, method, run, feasible, violation, fitness, net_profit_mxn, honey_kg, active_apiaries, total_hives, exposure, access_distance_m, competition, overload, evaluations, generations_run, stop_reason, gen_95, elapsed_ms`; solo `elapsed_ms` varía entre ejecuciones.
+  9. Los resultados versionados se generan en el contenedor de Claude; `summary.md` registra la fecha, `ENGINE_VERSION`, la máquina y el tiempo total.
+  Además, los perfiles de pesos («análisis adicional» de `01-propuesta.md` §11) quedan fuera de C5.1, porque los documentos no definen sus valores; se tratarían en un checkpoint opcional (C5.2) con pesos aprobados; Moisés decidió omitirlo por ahora.
+- Alternativas: quitar paciencia y tope de generaciones para que el AG gaste las 30 000 evaluaciones; mantener los 25 s; desplazar al azar la submalla de la voraz en cada corrida; «evaluaciones hasta el 95 %» para los tres métodos; comparar solo medias; calcular la aptitud solo sobre corridas factibles; omitir `elapsed_ms`; incluir ya los perfiles de pesos.
+- Impacto: `hexplore_engine/ga.py` (parámetro `timeout_s`), `hexplore_engine/baselines.py`, `scripts/run_experiments.py`, `results/`; `02-tecnico.md` §5.6, §5.8, §9 y §13 (v1.17). `/api/run` no cambia (mismo JSON para 4821 y 1001) y `ENGINE_VERSION` sigue en 1.0.0.
+- Aprobada por: Moisés.
