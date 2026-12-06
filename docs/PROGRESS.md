@@ -1,14 +1,21 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M3 · AG (cerrado y desplegado en producción)
-- Último checkpoint terminado: C3.3
-- Siguiente checkpoint: C5.1 (C4.x corresponde al frontend)
+- Milestone: M5 · Evaluación experimental (en curso)
+- Último checkpoint terminado: C3.3 (M3 cerrado); documentos sincronizados con el frontend tras M4
+- Siguiente checkpoint: C5.1 (`baselines.py` y `run_experiments.py`)
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.11 · 03 v1.0
-- Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
+- Versiones de documentos: 01 v1.1 · 02 v1.16 · 03 v1.0 · DECISIONS D1–D59
+- Issues cross-repo abiertos: ninguno (moissdev/hexplore-frontend#1 se cerró tras C4.3)
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-06 · Sincronización de documentos tras M4 (frontend)
+- Hecho: `docs/02-tecnico.md` pasa de v1.11 a v1.16 y `docs/DECISIONS.md` de D1–D24 a D1–D59, copiados sin modificar desde `hexplore-frontend/docs/` (`main` del frontend = PR #8, M4 cerrado). `01-propuesta.md` (v1.1) y `03-flujo-de-trabajo.md` (v1.0) ya eran idénticos byte a byte en ambos repositorios; no se tocaron.
+- Alcance: D25–D59 son decisiones del frontend. Los cambios de `02-tecnico.md` están en §1, §3.2, §8.2, §10.1–§10.5, §11 y §13; §4 (constantes), §5 (motor) y §6 (contrato) no cambian, así que no hay cambios de código ni de `ENGINE_VERSION`.
+- Verificado: con Python 3.12, `ruff check .` sin errores y `pytest -m "not slow"` con 290 pruebas en verde (incluida la que compara `config.py` con el bloque de §4).
+- Pendientes de sincronización: ninguno (el proyecto de Claude ya tiene `02-tecnico.md` v1.16).
+- Siguiente paso concreto: C5.1, `baselines.py` (§5.8) y `scripts/run_experiments.py` (§9).
 
 ### 2026-12-06 · Cierre de M3 (verificación en producción)
 - Despliegue: `main` = PR #14 (`0b41c6b`), despliegue de producción `dpl_J5emJ3…` en `READY` (región `iad1`); `develop` y `main` coinciden con lo verificado en C3.3.
