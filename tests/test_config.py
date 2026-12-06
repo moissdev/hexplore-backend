@@ -85,7 +85,7 @@ def test_genetic_algorithm_ranges() -> None:
     assert c.TOURNAMENT_K <= c.POP_SIZE
     assert c.PATIENCE < c.MAX_GENERATIONS
     assert 0.0 <= c.P_CROSSOVER <= 1.0
-    assert c.TOP_K <= c.ARCHIVE_SIZE
+    assert c.TOP_K >= 1
 
 
 def test_config_matches_canonical_document() -> None:

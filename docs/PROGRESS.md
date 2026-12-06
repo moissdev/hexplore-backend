@@ -1,14 +1,61 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M2 · Modelo
-- Último checkpoint terminado: C2.1 (cierra M2 · Modelo)
-- Siguiente checkpoint: C3.1
+- Milestone: M3 · AG
+- Último checkpoint terminado: C3.3 (pendiente: verificación final en producción tras el PR de M3)
+- Siguiente checkpoint: C5.1 (C4.x corresponde al frontend)
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.0 · 02 v1.6 · 03 v1.0
-- Issues cross-repo abiertos: ninguno
+- Versiones de documentos: 01 v1.1 · 02 v1.11 · 03 v1.0
+- Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C3.3
+- Medición previa en la vista previa de Vercel (`develop`, C3.2) con el conector de Vercel: `/api/health` y `/api/parameters` 200; `/api/run` 200 para 1001 / 4821 / 1007 en 5.1 / 9.1 / **10.9 s** (~1.3 veces más lento que en local), con JSON idéntico al local (determinismo entre entornos) y `Cache-Control: public, immutable` (Vercel consume `s-maxage`).
+- Hecho: D24 (`MAX_GENERATIONS = 200`), `/api/map` ya no calcula `B_alc` (queda diferido para `/api/run` en la misma caché: `/map` pasa de ~0.5–0.9 s a ~0.14 s), `scripts/benchmark.py` (mide `/health`, `/parameters`, `/map` y `/run` contra §7 en local o producción; evita la caché del CDN con un `v` único; sin dependencias nuevas) y 11 pruebas nuevas (`tests/test_benchmark.py`). `02-tecnico.md` pasa a v1.11.
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 290 pruebas en verde; `pytest -m slow` con 66 en verde. `scripts/benchmark.py` contra `uvicorn` local: `/map` 0.14 s; `/run` 4821 / 1006 / 1007 / 1002 en 5.2–6.3 s (objetivo 10 s).
+- Estudio para D24 (11 mapas): `POP_SIZE = 80` bajaba el tiempo medio (4.7 → 3.9 s) pero no el peor caso (7.9 s, 300 generaciones) y perdió frente a la voraz en 1 mapa; `MAX_GENERATIONS = 200` baja el peor caso local de 7.2 a ~5.8 s con pérdida de aptitud ≤ 0.0003 en 1 de 11 mapas.
+- Decisiones: D24.
+- Coordinación: comentario en moissdev/hexplore-frontend#1 sobre `max_generations: 200`.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.11 y `DECISIONS.md` (D13–D24) al frontend; subir `02-tecnico.md` v1.11 al proyecto de Claude.
+- Pendiente: medir la vista previa de esta rama y, tras el PR de M3, producción (incluido el arranque en frío) con `python scripts/benchmark.py --base-url https://hexplore-backend.vercel.app`; registrar el resultado en la siguiente entrada.
+- Siguiente paso concreto: cerrar M3 (PR `develop` → `main`) y verificar producción; después, C5.1 (`baselines.py` y `run_experiments.py`).
+
+### 2026-12-05 · C3.2
+- Hecho: `GET /api/run` (mapa, capas y `B_alc` reutilizados en una caché de 16 semillas; AG; top 3 con métricas, fichas por apiario y mapa de calor) y `GET /api/parameters` según §6.2 y §6.4; `serialize.py` (`run_to_dict`, `parameters_to_dict`, `quantize_heatmap`); esquemas Pydantic de ambos endpoints; manejador `INTERNAL_ERROR` (500 sin trazas); `HEATMAP_SCALE_MAX = 2.0`. 19 pruebas nuevas (18 rápidas y 1 `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 279 pruebas en verde; `pytest -m slow` con 66 en verde. Servidor `uvicorn`: `/api/run` para 4821 / 1001 / 1007 en 6.9 / 4.0 / 8.4 s, 72 / 54 / 69 KB, `Cache-Control` inmutable; top 3 con aptitud 0.81–0.93; `/api/parameters` 431 B. Misma semilla → mismo JSON salvo `elapsed_ms`.
+- Decisiones: D23 (detalles de `/api/run` y `/api/parameters`). `02-tecnico.md` pasa a v1.10.
+- Coordinación: issue `cross-repo` moissdev/hexplore-frontend#1 (aptitud sin tope, curva `best` que puede bajar una vez, escala fija del mapa de calor, IDs, precisión, tiempos).
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.10 y `DECISIONS.md` (D13–D23) al frontend; subir `02-tecnico.md` v1.10 al proyecto de Claude.
+- Riesgo para C3.3: en local, `/api/run` llega a 8.4 s (semilla 1007, 248 generaciones), cerca del objetivo de 10 s. Si producción no cumple, el primer ajuste documentado (§7) es `POP_SIZE = 80`, que requiere registrar la decisión.
+- Siguiente paso concreto: C3.3, medir `/api/run` y `/api/map` en producción contra §7 (cierra M3).
+
+### 2026-12-05 · C3.1 · Recalibración de la aptitud (D22)
+- Hecho: estudio de 3 alternativas en 2 mapas (imágenes comparativas para Moisés) y validación de la elegida en 11. Implementación de D22: `achievable_profit` (búsqueda voraz de solo beneficio) en `fitness.py`; `EvalLayers.b_alc` diferido y en caché; la aptitud normaliza con `B_alc` sin tope; constantes `GREEDY_GRID_STEP`, `GREEDY_START_HIVES` y `GREEDY_HIVES_STEP` (compartidas con §5.8). 5 pruebas nuevas; la prueba «AG supera a la búsqueda aleatoria» deja de ser *xfail*.
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 261 pruebas en verde; `pytest -m slow` con 65 en verde (incluida AG > aleatoria en 4821 y 1001). Mapa + capas + `B_alc` < 1 s.
+- Resultados (semillas 1001–1010 y 4821): AG > aleatoria 11/11 y AG ≥ voraz 11/11; aptitud 0.80–0.93; 4–6 apiarios y 18 000–21 000 MXN; `B_alc` 0.3–0.6 s por mapa.
+- Decisiones: D22 (sustituye a D6). `01-propuesta.md` pasa a v1.1 y `02-tecnico.md` a v1.9.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.9 y `DECISIONS.md` (D13–D22) al frontend; subir `01-propuesta.md` v1.1 y `02-tecnico.md` v1.9 al proyecto de Claude. En C3.2, abrir un issue `cross-repo` en el frontend: la aptitud no está acotada a 1.
+- Siguiente paso concreto: C3.2, `GET /api/run` y `GET /api/parameters` (contrato §6.2 y §6.4).
+
+### 2026-12-05 · C3.1
+- Hecho: `ga.py` (`run_ga` con inicialización, torneo de Deb, alineación de ranuras + BLX-α, mutación gaussiana y encendido/apagado, reparación, élite, paciencia/máximo/timeout, historial, `best_changes` y todos los individuos únicos) y `selection.py` (`greedy_matching`, `is_duplicate`, `top_distinct`). `max_evaluations` listo para C5.1. 33 pruebas nuevas (29 rápidas y 4 `slow`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 256 pruebas en verde; `pytest -m slow` con 63 en verde, 1 *xfail* documentado (semilla 4821) y 1 *xpass* (semilla 1001). Corridas completas en 6 semillas: 2.6–5.8 s (criterio < 10 s), todas terminan por paciencia (114–248 generaciones), mejor solución factible y 3 configuraciones distintas en el top 3; misma semilla → mismo resultado.
+- Decisiones: D20 (detalles del AG y del top 3) y D21 (top 3 sobre todos los individuos únicos; se elimina `ARCHIVE_SIZE`). `02-tecnico.md` pasa a v1.8.
+- **Problema de modelo detectado (pendiente de decisión):** `B_ref` (D6) es ~5 veces el beneficio alcanzable (semilla 4821: B_ref 85 594 MXN; máximo factible encontrado ~16 900), así que el término de beneficio aporta ≤ 0.11 de 0.55 y dominan exposición, acceso y competencia. Resultado en 6 semillas (aptitud / apiarios / beneficio):
+
+  | Semilla | AG | Aleatoria (mismas evaluaciones) | Voraz (§5.8) |
+  |---|---|---|---|
+  | 4821 | 0.368 / 3 / 14 220 | 0.370 / 2 / 3 965 | 0.376 / 1 / 3 796 |
+  | 1001 | 0.368 / 4 / 18 915 | 0.355 / 2 / 6 446 | 0.371 / 2 / 7 128 |
+  | 1002 | 0.376 / 4 / 17 036 | 0.348 / 2 / 9 632 | 0.370 / 1 / 3 605 |
+  | 1003 | 0.395 / 5 / 20 332 | 0.349 / 2 / 8 106 | 0.360 / 1 / 3 820 |
+  | 1004 | 0.368 / 4 / 16 907 | 0.339 / 3 / 12 149 | 0.393 / 2 / 6 843 |
+  | 7 | 0.387 / 4 / 18 750 | 0.363 / 2 / 4 564 | 0.396 / 2 / 5 469 |
+
+  Un solo apiario pequeño junto a un camino obtiene casi gratis los puntos de exposición, acceso y competencia. Con el modelo actual no se cumpliría el criterio de éxito de `01-propuesta.md` §11. La prueba `test_ga_beats_random_search_with_the_same_evaluations` queda como *xfail* hasta resolverlo.
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.8 y `DECISIONS.md` (D13–D21) al frontend; subir `02-tecnico.md` v1.8 al proyecto de Claude.
+- Siguiente paso concreto: decidir con Moisés cómo recalibrar la aptitud (cambio de modelo, D22) antes de exponerla en `/api/run` (C3.2).
 
 ### 2026-12-05 · C2.1
 - Hecho: `model.py` (`Apiary`, `evaluate`, `evaluate_detailed` con miel, exposición, distancia a camino y fracción compartida por apiario, más la intensidad T/K para el mapa de calor) y `fitness.py` (`decode`, `violation`, `fitness`, `score_chromosome`, `deb_better`, `sort_key`). Redondeo de colmenas `floor(h + 0.5)` (D19). 56 pruebas nuevas (55 rápidas y 1 de desempeño `slow`).

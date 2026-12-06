@@ -91,7 +91,7 @@ W_COMPETITION = 0.10
 N_MAX = 12
 C_MAX = 60
 POP_SIZE = 100
-MAX_GENERATIONS = 300
+MAX_GENERATIONS = 200  # D24 (was 300): bounds the worst case within the /api/run target
 PATIENCE = 50
 IMPROVEMENT_EPS = 1e-6
 P_CROSSOVER = 0.9
@@ -107,7 +107,13 @@ ELITE = 2
 TIMEOUT_S = 25.0
 EVAL_BUDGET = 30_000  # for experiments and baselines
 
+# --- Greedy search (§5.8; also estimates B_alc, D22) ---------------------------
+GREEDY_GRID_STEP = 4  # candidate evaluation cells: one of every 4 per axis
+GREEDY_START_HIVES = 20  # hives of a newly added apiary
+GREEDY_HIVES_STEP = 5  # hive tuning in {5, 10, ..., C_MAX}
+
 # --- Top-3 selection ----------------------------------------------------------
+HEATMAP_SCALE_MAX = 2.0  # T/K mapped to 0-255 over [0, 2]; 1 = demand equals flowering (D23)
+
 TOP_K = 3
-DUPLICATE_DISTANCE_M = 1_000
-ARCHIVE_SIZE = 50
+DUPLICATE_DISTANCE_M = 1_000  # chosen among every unique individual of the run (D21)

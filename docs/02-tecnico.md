@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.6 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.11 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -180,7 +180,7 @@ W_PROFIT, W_EXPOSURE, W_ACCESS, W_COMPETITION = 0.55, 0.20, 0.15, 0.10
 
 # AG
 N_MAX = 12;  C_MAX = 60
-POP_SIZE = 100;  MAX_GENERATIONS = 300;  PATIENCE = 50;  IMPROVEMENT_EPS = 1e-6
+POP_SIZE = 100;  MAX_GENERATIONS = 200;  PATIENCE = 50;  IMPROVEMENT_EPS = 1e-6
 P_CROSSOVER = 0.9;  BLX_ALPHA = 0.5
 SIGMA_XY_M = 500.0;  SIGMA_HIVES = 3.0     # prob. de mutación por gen = 1/36
 P_SWITCH_OFF = 0.05;  P_SWITCH_ON = 0.05
@@ -189,8 +189,14 @@ TOURNAMENT_K = 3;  ELITE = 2
 TIMEOUT_S = 25.0
 EVAL_BUDGET = 30_000                       # para experimentos y referencias
 
+# Búsqueda voraz (5.8; también estima B_alc, D22)
+GREEDY_GRID_STEP = 4;  GREEDY_START_HIVES = 20;  GREEDY_HIVES_STEP = 5
+
 # Selección de los tres mejores
-TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000;  ARCHIVE_SIZE = 50
+TOP_K = 3;  DUPLICATE_DISTANCE_M = 1_000
+
+# Respuesta de /api/run (D23)
+HEATMAP_SCALE_MAX = 2.0
 ```
 
 ## 5. Algoritmos del motor
@@ -236,7 +242,8 @@ Calculadas una vez por mapa, sobre 100 × 100 celdas de 200 m:
 | `road_dist_m` | Distancia euclidiana exacta, en metros, del centro de la celda de evaluación al centro de la celda fina de camino más cercana (`cKDTree` de SciPy; D17) |
 | `kernel` | Matriz 61 × 61: `w(d) = exp(−d/λ)` si `d ≤ R`, si no 0; `d` entre centros de celda |
 | `denominator` | `fftconvolve(potential, kernel, mode="same")`: `Σ w·p` para un apiario en cada celda (relleno con ceros = no se pecorea fuera del mapa); los negativos minúsculos por redondeo de la FFT se recortan a 0 |
-| `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` |
+| `b_ref` | `capacity.sum() · (PRICE − COST_HIVE / Q)` (solo respaldo de `b_alc`) |
+| `b_alc` | Beneficio alcanzable estimado (D22), calculado una vez por mapa y de forma diferida (ver 5.5) |
 
 ### 5.4 Modelo de producción (`model.py`)
 
@@ -256,6 +263,7 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 
 - `decode(chromosome) -> list[Apiary]` (solo activos: `round(hives) ≥ 1`). El redondeo de colmenas es «mitad hacia arriba», `floor(h + 0.5)`, no el redondeo al par de Python/NumPy (D19); la celda de evaluación es `floor(coord / 200)`.
 - `violation` y `fitness` según `01-propuesta.md`, sección 8. Sin apiarios activos: `fitness = 0`, `violation = 0`.
+- **`B_alc` (D22):** búsqueda voraz de solo beneficio. Candidatos = celdas de evaluación no prohibidas en una submalla cada `GREEDY_GRID_STEP` celdas. En cada ronda se agrega, con `GREEDY_START_HIVES` colmenas, el candidato con mayor beneficio neto entre las configuraciones factibles; después se ajustan sus colmenas en {5, 10, …, `C_MAX`} (paso `GREEDY_HIVES_STEP`). Se detiene cuando agregar un apiario no aumenta el beneficio o al llegar a `N_MAX`. Si el resultado no es positivo, `B_alc = b_ref`. El término de beneficio `w_b · max(0, beneficio) / B_alc` no se recorta, así que la aptitud puede superar 1 en teoría (en 11 mapas medidos quedó entre 0.80 y 0.93). Costo: ~0.3–0.6 s por mapa.
 - `deb_better(a, b) -> bool` con las tres reglas de Deb.
 - Clave de orden total: `(feasible, −violation, fitness)` descendente.
 
@@ -269,16 +277,17 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 - **Reemplazo:** generacional con élite de 2.
 - **Paro:** `MAX_GENERATIONS`, o `PATIENCE` generaciones sin que el mejor (según Deb) mejore más de `IMPROVEMENT_EPS`, o `TIMEOUT_S` (se devuelve lo mejor encontrado con `stop_reason = "timeout"`).
 - **Historial por generación:** aptitud mejor/promedio/peor, proporción de factibles y, **solo cuando cambia el mejor**, sus apiarios.
-- **Archivo:** se conservan hasta `ARCHIVE_SIZE` mejores individuos únicos vistos en toda la corrida (para el top 3).
+- **Archivo:** se conservan **todos** los individuos únicos (por configuración decodificada) vistos en la corrida, para el top 3 (D21: con solo los 50 mejores, al converger la población casi siempre quedaba una sola configuración distinta).
+- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` (nunca en la API).
 
 ### 5.7 Tres mejores distintos (`selection.py`)
 
-Del archivo ordenado por Deb, se toma el primero y luego cada siguiente que **no** sea duplicado de uno ya elegido. Duplicado = mismo número de apiarios activos y, tras emparejar por cercanía, cada apiario a < 1 000 m de su equivalente. Si no hay 3 distintos, se devuelven los que haya.
+De todos los individuos únicos de la corrida, ordenados por Deb (D21), se toma el primero y luego cada siguiente que **no** sea duplicado de uno ya elegido. Duplicado = mismo número de apiarios activos y, tras emparejar por cercanía (emparejamiento voraz por distancia, D20), cada apiario a < 1 000 m de su equivalente. Si no hay 3 distintos, se devuelven los que haya.
 
 ### 5.8 Referencias (`baselines.py`, solo para experimentos)
 
 - **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización y conserva el mejor según Deb.
-- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada 4 celdas. En cada paso evalúa agregar un apiario de 20 colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
+- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
 
 ## 6. Contrato de la API (compartido backend ↔ frontend)
 
@@ -294,7 +303,7 @@ Base: `/api`. Todas las respuestas son JSON en UTF-8. Las claves van en `snake_c
 
 ### 6.2 `GET /api/parameters`
 
-Valores que la interfaz muestra en modo de solo lectura. Las **etiquetas y textos de ayuda los define el frontend** (sección 10.4); el backend solo entrega claves y valores.
+Valores que la interfaz muestra en modo de solo lectura. Salen de `config.py`: `k_max_kg_ha = K_MAX_KG_PER_EVAL_CELL / 4 ha`, `lambda_km` y `r_km` = metros / 1000. Sin `Cache-Control` inmutable (D23). Las **etiquetas y textos de ayuda los define el frontend** (sección 10.4); el backend solo entrega claves y valores.
 
 ```json
 {
@@ -307,7 +316,7 @@ Valores que la interfaz muestra en modo de solo lectura. Las **etiquetas y texto
     "map_size_m": 20000, "fine_cell_m": 100, "eval_cell_m": 200,
     "s_max": 0.2, "urban_safety_m": 500, "risk_buffer_m": 1000,
     "weights": { "profit": 0.55, "exposure": 0.2, "access": 0.15, "competition": 0.1 },
-    "n_max": 12, "c_max": 60, "pop_size": 100, "max_generations": 300, "patience": 50
+    "n_max": 12, "c_max": 60, "pop_size": 100, "max_generations": 200, "patience": 50
   }
 }
 ```
@@ -376,9 +385,13 @@ Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa 
 ```
 
 - `stop_reason ∈ {"patience", "max_generations", "timeout"}`.
-- `heatmap`: intensidad `T_c / K_c` cuantizada a 0–255 entre 0 y `scale_max` (celdas con `K_c = 0` valen 0).
+- `elapsed_ms`: tiempo total del motor en la petición (mapa, capas, `B_alc` y AG) (D23).
+- `fitness` no está acotada a 1 (D22); la curva `best` puede bajar una vez, cuando el mejor pasa de infactible a factible (D20).
+- `heatmap`: intensidad `T_c / K_c` cuantizada a 0–255 entre 0 y `scale_max` (celdas con `K_c = 0` valen 0). `scale_max = HEATMAP_SCALE_MAX` (2.0) en todas las soluciones: los valores mayores se saturan y 1.0 (demanda = floración) queda en 127–128 (D23).
 - `shared_ratio`: fracción de la miel del apiario que proviene de celdas con `k_c ≥ 2`.
-- Los IDs de apiario (`A1`, `A2`…) se asignan en orden de mayor a menor número de colmenas.
+- Los IDs de apiario (`A1`, `A2`…) se asignan en orden de mayor a menor número de colmenas; en empate, por miel de mayor a menor y después por posición (`x_m`, `y_m`) (D23).
+- Precisión (D23): aptitud, violación, fracciones e historial con 4 decimales; metros, kg y MXN con 1 decimal.
+- El backend reutiliza en memoria el mapa, las capas y `B_alc` de las últimas 16 semillas (parámetro de operación de la API, D23).
 
 ### 6.5 Errores y encabezados
 
@@ -396,7 +409,7 @@ Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa 
 | Dibujo del mapa (frontend) | < 100 ms | — |
 | Animación de la evolución | 60 cuadros/s | Solo se redibujan marcadores y gráficas |
 
-Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`).
+Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`). **Aplicado en su lugar (D24):** `MAX_GENERATIONS = 200`. En Vercel, `/api/run` resultó ~1.3 veces más lento que en local y llegó a 10.9 s; con el tope, el peor caso estimado baja a ~8.6 s sin pérdida de aptitud (≤ 0.0003 en 1 de 11 mapas). `POP_SIZE = 80` bajaba el tiempo medio pero no el peor caso. Medición: `python scripts/benchmark.py --base-url <URL>`.
 
 ## 8. Estrategia de pruebas
 
@@ -497,7 +510,7 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D3 | Proporciones por cuantiles | Cualquier semilla respeta exactamente las proporciones |
 | D4 | Semilla única deriva mapa y AG | Reproducibilidad total; facilita demostración y pruebas |
 | D5 | Reglas de Deb + aptitud ponderada | La prioridad de la factibilidad no depende de los pesos |
-| D6 | `B_ref` = beneficio potencial del mapa | Escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban) |
+| D6 | `B_ref` = beneficio potencial del mapa (sustituida por D22) | Escala el beneficio a un rango comparable con los demás términos (con `v·ΣK` el beneficio quedaba en ~0.16 y los términos secundarios dominaban) |
 | D7 | Aptitud 0 sin apiarios activos | Evita premiar la solución vacía |
 | D8 | Motor puro separado de la API | Pruebas sencillas y experimentos locales |
 | D9 | Dos proyectos Vercel + rewrites | Mismo origen sin CORS |
@@ -511,3 +524,8 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D17 | `v` opcional y sin validar; `road_dist_m` exacta al centro de la celda fina de camino | Una pestaña con versión vieja no falla; la distancia no se exagera hasta 100 m |
 | D18 | Dependencias de producción también en `pyproject.toml` | Vercel instala desde `pyproject.toml` e ignora `requirements.txt` |
 | D19 | Colmenas redondeadas con `floor(h + 0.5)` | El redondeo al par de Python/NumPy no es monótono (2.5 → 2, 3.5 → 4) |
+| D20 | Detalles de operadores, historial, conteos y top 3 del AG | Resolver ambigüedades de §5.6–5.7 |
+| D21 | Top 3 elegido entre todos los individuos únicos; se elimina `ARCHIVE_SIZE` | Con 50 entradas, la población convergida dejaba una sola configuración distinta |
+| D22 | La aptitud normaliza el beneficio con `B_alc` (beneficio alcanzable estimado), sin tope | `B_ref` era ~5 veces lo alcanzable y la aptitud premiaba soluciones diminutas; con `B_alc` el AG supera a la aleatoria y a la voraz en 11 de 11 mapas |
+| D23 | Detalles de `/api/run` y `/api/parameters`: `elapsed_ms` total, desempate de IDs, `scale_max` fijo 2.0, precisión, caché de 16 mapas | Resolver ambigüedades de §6.2 y §6.4 |
+| D24 | `MAX_GENERATIONS = 200` (antes 300) | Acota el peor caso de `/api/run` en Vercel (~8.6 s) sin pérdida medible de aptitud |

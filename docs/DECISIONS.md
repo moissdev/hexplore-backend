@@ -96,3 +96,58 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: redondeo al par de Python/NumPy (no monótono).
 - Impacto: `hexplore_engine/model.py`, `hexplore_engine/fitness.py`; `02-tecnico.md` §5.5 (v1.6). `01-propuesta.md` no cambia: «round» se interpreta según esta decisión.
 - Aprobada por: Moisés.
+
+## D20 · 2026-12-05 · Detalles del algoritmo genético y del top 3 (§5.6–5.7)
+- Contexto: §5.6 y §5.7 dejaban sin definir varios detalles de los operadores, del historial y de los conteos.
+- Decisión:
+  1. Ranuras inactivas al inicializar: posición uniforme en todo el mapa; colmenas uniformes en [0, 0.49].
+  2. Torneo: 3 participantes sin repetición.
+  3. Alineación: emparejamiento voraz por distancia, primero pares con ambas ranuras activas y después el resto; las ranuras del segundo padre se reordenan según el emparejamiento.
+  4. Cada cruce produce 2 hijos BLX-α independientes; sin cruce, los hijos son copias de los padres.
+  5. Mejora (paciencia): el nuevo mejor pasa de infactible a factible, su violación baja más de `IMPROVEMENT_EPS` o su aptitud sube más de `IMPROVEMENT_EPS`.
+  6. Historial: `best` = aptitud del mejor según Deb; `mean` y `worst` = promedio y mínimo de la aptitud de toda la población (incluidos infactibles).
+  7. `best_changes` se registra cuando cambia la configuración decodificada del mejor.
+  8. `generations_run` no cuenta la generación 0 (el historial tiene `generations_run + 1` entradas); `evaluations` cuenta evaluaciones reales (las élites no se reevalúan).
+  9. Archivo: individuos únicos por configuración decodificada, ordenados por Deb, máximo `ARCHIVE_SIZE`.
+  10. Duplicados del top 3: mismo emparejamiento voraz por distancia.
+  11. `elapsed_ms` y el *timeout* usan el reloj monotónico; el azar sale solo de la semilla. Una corrida cortada por *timeout* no es reproducible entre máquinas. El reloj es inyectable en las pruebas.
+- Además: `run_ga` acepta `max_evaluations` para los experimentos de C5.1 (`EVAL_BUDGET`); solo en ese modo puede terminar con `stop_reason = "budget"`, que la API nunca usa.
+- Alternativas: torneo con repetición; contar las élites como evaluaciones; `best` como máximo de aptitud de la población (puede ser un infactible distinto del individuo reportado).
+- Impacto: `hexplore_engine/ga.py`, `hexplore_engine/selection.py`; `02-tecnico.md` §5.6–5.7 (v1.7). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D21 · 2026-12-05 · Top 3 elegido entre todos los individuos únicos
+- Contexto: con `ARCHIVE_SIZE = 50`, al converger la población los 50 mejores individuos únicos eran variantes del mejor a menos de 1 km; el top 3 de §5.7 casi siempre tenía una sola configuración. En 4 semillas, la segunda configuración distinta aparecía en la posición ~3 000–7 400 del orden.
+- Decisión: guardar todos los individuos únicos de la corrida (por configuración decodificada) y elegir el top 3 sobre todos ellos; se elimina la constante `ARCHIVE_SIZE`. Sustituye el punto 9 de D20 en cuanto al límite de tamaño.
+- Medición: 10 000–22 000 individuos únicos por corrida, ~30–40 MB de memoria y ~0.1 s para elegir el top 3; las corridas siguen en 2.7–6 s.
+- Alternativas: archivo de 50 entradas que excluya duplicados durante la corrida (comparar cada hijo contra el archivo en cada generación: más lento y más complejo).
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/ga.py`; `02-tecnico.md` §4, §5.6, §5.7 y §13 (v1.8). Sin cambios de contrato.
+- Aprobada por: Moisés.
+
+## D22 · 2026-12-05 · La aptitud normaliza el beneficio con el beneficio alcanzable (`B_alc`)
+- Contexto: con `B_ref` (D6, toda la floración del mapa) el término de beneficio aportaba ≤ 0.11 de sus 0.55, porque `B_ref` es ~5 veces el beneficio alcanzable (semilla 4821: B_ref 85 594 MXN, máximo factible ~16 900). Dominaban exposición, acceso y competencia: un solo apiario pequeño junto a un camino superaba a soluciones con 3–5 veces más beneficio. En 6 semillas, la búsqueda aleatoria superó al AG en 1 y la voraz en 4; no se cumplía el criterio de éxito de `01-propuesta.md` §11.
+- Decisión: `fitness = w_b · max(0, beneficio) / B_alc + w_e (1 − exposición) + w_a (1 − min(1, acceso / d_ref)) + w_c (1 − competencia)`, **sin tope** en el término de beneficio. `B_alc` = beneficio de una búsqueda voraz de solo beneficio sobre configuraciones factibles (candidatos cada `GREEDY_GRID_STEP` = 4 celdas de evaluación no prohibidas, `GREEDY_START_HIVES` = 20 colmenas, ajuste de colmenas en pasos de `GREEDY_HIVES_STEP` = 5; hasta `N_MAX` apiarios o hasta que el beneficio deje de subir). Se calcula una vez por mapa, de forma diferida. Si no es positivo, `B_alc = B_ref`. Sustituye a D6.
+- Validación (semillas 1001–1010 y 4821): el AG supera a la búsqueda aleatoria con las mismas evaluaciones en 11/11 y a la heurística voraz en 11/11; aptitud del mejor entre 0.80 y 0.93 (nunca > 1 aunque el beneficio superó a `B_alc` hasta 23 %); todas las soluciones factibles, con 4–6 apiarios y 18 000–21 000 MXN. `B_alc` cuesta 0.3–0.6 s por mapa.
+- Alternativas: condicionar los términos secundarios a la producción (aptitud ~0.18, poco intuitiva); subir el peso del beneficio a 0.85 (cambia los pesos justificados); `B_alc` con tope en 1 (el AG dejaba de buscar más beneficio al alcanzar la estimación).
+- Impacto: `hexplore_engine/config.py` (constantes de búsqueda voraz, compartidas con §5.8), `hexplore_engine/fitness.py`, `hexplore_engine/layers.py`; `01-propuesta.md` §8.3 (v1.1); `02-tecnico.md` §4, §5.3, §5.5, §5.8 y §13 (v1.9). La aptitud puede superar 1 en teoría: el frontend no debe asumir un máximo de 1 (issue `cross-repo` en C3.2). La calibración de §9.3 no cambia.
+- Aprobada por: Moisés.
+
+## D23 · 2026-12-05 · Detalles de `/api/run` y `/api/parameters`
+- Contexto: §6.2 y §6.4 dejaban sin definir el alcance de `elapsed_ms`, el desempate de IDs, la escala del mapa de calor, la precisión de los números y cómo «reutilizar» el mapa.
+- Decisión:
+  1. `elapsed_ms` = tiempo total del motor en la petición (mapa, capas, `B_alc` y AG).
+  2. IDs `A1`, `A2`…: colmenas de mayor a menor; en empate, miel de mayor a menor y luego posición.
+  3. `scale_max` fijo `HEATMAP_SCALE_MAX = 2.0`: la intensidad T/K del top 3 llega a 3.5–4.8 solo en unas celdas pobres junto al apiario; con el máximo como escala, casi todo el mapa se vería pálido. Con 2.0, el valor 1 (demanda = floración) queda a la mitad y las tres soluciones comparten escala.
+  4. Precisión: aptitud, violación, fracciones e historial con 4 decimales; metros, kg y MXN con 1 decimal (respuesta de ~55–70 KB).
+  5. Caché en memoria de mapa, capas y `B_alc` para las últimas 16 semillas (parámetro de operación de la API, no del modelo).
+  6. `/api/parameters` toma sus valores de `config.py` (`k_max_kg_ha` = 0.6 / 4 ha; km = m / 1000) y no lleva `Cache-Control` inmutable.
+- Alternativas: `elapsed_ms` solo del AG; `scale_max` = máximo de cada solución; números sin redondear.
+- Impacto: `hexplore_engine/config.py`, `hexplore_engine/serialize.py`, `hexplore_api/`; `02-tecnico.md` §4, §6.2 y §6.4 (v1.10). La forma del contrato no cambia.
+- Aprobada por: Moisés.
+
+## D24 · 2026-12-05 · `MAX_GENERATIONS = 200` (antes 300)
+- Contexto: en la vista previa de Vercel, `/api/run` fue ~1.3 veces más lento que en local (semillas 1001 / 4821 / 1007: 5.1 / 9.1 / 10.9 s) y superó el objetivo de 10 s de §7. Las optimizaciones que no cambian resultados (caché de evaluaciones repetidas, emparejamiento más rápido) no dieron mejoras medibles: el 63 % del tiempo es la evaluación del modelo.
+- Decisión: bajar `MAX_GENERATIONS` de 300 a 200. En 11 mapas (1001–1010 y 4821), solo 4 pasan de la generación 200 y el mejor ya no mejora salvo 0.0003 en uno (1006). Peor caso local del AG: 7.2 → ~5.8 s; estimado en Vercel con mapa y capas: ~10.9 → ~8.6 s. Se conserva el determinismo.
+- Alternativas: `POP_SIZE = 80` (primer ajuste sugerido en §7): el tiempo medio bajó de 4.7 a 3.9 s, pero el peor caso no (la semilla 1008 llegó a 300 generaciones, 7.9 s) y perdió frente a la voraz en 1 mapa; reducir `TIMEOUT_S` (el resultado dependería de la velocidad de la máquina).
+- Impacto: `hexplore_engine/config.py`; `/api/parameters` publica `max_generations: 200` (sin cambio de forma); `02-tecnico.md` §4, §6.2, §7 y §13 (v1.11). No se sube `ENGINE_VERSION` porque `/api/run` aún no se había publicado en producción; desde el cierre de M3, todo cambio que altere resultados sube la versión.
+- Aprobada por: Moisés.
