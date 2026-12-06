@@ -413,3 +413,14 @@ Copia idéntica en `docs/` de ambos repositorios. D1–D12 provienen de `02-tecn
 - Alternativas: quitar paciencia y tope de generaciones para que el AG gaste las 30 000 evaluaciones; mantener los 25 s; desplazar al azar la submalla de la voraz en cada corrida; «evaluaciones hasta el 95 %» para los tres métodos; comparar solo medias; calcular la aptitud solo sobre corridas factibles; omitir `elapsed_ms`; incluir ya los perfiles de pesos.
 - Impacto: `hexplore_engine/ga.py` (parámetro `timeout_s`), `hexplore_engine/baselines.py`, `scripts/run_experiments.py`, `results/`; `02-tecnico.md` §5.6, §5.8, §9 y §13 (v1.17). `/api/run` no cambia (mismo JSON para 4821 y 1001) y `ENGINE_VERSION` sigue en 1.0.0.
 - Aprobada por: Moisés.
+
+## D61 · 2026-12-06 · Cierre de la versión 1.0.0 (C6.1)
+- Contexto: al abrir M6, `02-tecnico.md` conservaba estimaciones de diseño que ya no coincidían con lo medido (§5.4: ~0.16 ms por evaluación; §7: peor caso de `/api/run` estimado en ~8.6 s frente a 7.9–13.3 s medidos en producción). Además, C6.1 incluía README, reporte y material de presentación sin definir su formato.
+- Decisión:
+  1. `02-tecnico.md` v1.18: §5.4 con el costo medido (~0.15 ms con 4 apiarios y ~0.25 ms con 8) y §7 con los tiempos de producción, sin cambiar presupuestos, constantes ni código.
+  2. Si en el futuro se versionan fuentes o figuras del reporte, viven en `docs/` del backend (donde están los resultados) y el frontend las enlaza; no se crea un quinto documento sincronizado.
+  3. Al fusionar M6 en `main`, cada repositorio recibe la etiqueta `v1.0.0` y un GitHub Release con notas.
+  4. El reporte se redacta en la plantilla de Overleaf que compartió el profesor y la presentación con diapositivas no se requiere por ahora: ambos quedan fuera de C6.1, que cierra con README, sincronización y bitácoras.
+- Alternativas: dejar §5.4 y §7 como registro histórico; copia del reporte en ambos repositorios; no etiquetar la versión; reporte en Markdown o .docx y presentación generados en C6.1.
+- Impacto: `02-tecnico.md` §5.4, §7 y §13 (v1.18); README de ambos repositorios; etiquetas y Releases `v1.0.0`. Sin cambios de código, contrato ni `ENGINE_VERSION`.
+- Aprobada por: Moisés.
