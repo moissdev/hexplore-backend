@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.11 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.17 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -15,7 +15,7 @@
 |---|---|---|
 | Motor | Python 3.12, NumPy, SciPy | Paquete puro `hexplore_engine`, sin dependencias web |
 | API | FastAPI + Pydantic v2 | Capa delgada sobre el motor |
-| Frontend | Next.js (App Router) + TypeScript + Tailwind CSS | Una sola página |
+| Frontend | Next.js 16 (App Router) + TypeScript 5.9 + Tailwind CSS 4 | Una sola página; Node 24 (D25, D26, D28) |
 | Despliegue | Vercel (dos proyectos: frontend y backend) | Backend con el runtime de Python de Vercel |
 | Pruebas | pytest (backend), Vitest (frontend) | Ver sección 8 |
 | Calidad | ruff (Python), ESLint + `tsc --noEmit` (TS) | |
@@ -98,14 +98,17 @@ hexplore-backend/
 ```
 hexplore-frontend/
 ├── CLAUDE.md                      # Punto de entrada para Claude Code (versión frontend)
+├── AGENTS.md                      # Generado por `next dev`; se versiona tal cual (D32)
 ├── README.md
 ├── docs/                          # Mismas copias canónicas + PROGRESS.md propio
 ├── .env.example                   # BACKEND_URL=http://localhost:8000
-├── .nvmrc                         # 24.11.0
-├── next.config.ts                 # rewrites /api/* -> BACKEND_URL
-├── app/ (layout.tsx, page.tsx, globals.css)
+├── .nvmrc                         # 24.11.0 (y "engines": "24.x" en package.json, D28)
+├── next.config.ts                 # rewrites /api/* -> BACKEND_URL (D29)
+├── vitest.config.mts              # Entorno node, pruebas en tests/ (D31, D59)
+├── app/ (layout.tsx, page.tsx, error.tsx, icon.svg, globals.css, fonts/)   # Ícono propio (D58)
 ├── components/                    # Ver sección 10.2
-├── lib/ (api.ts, types.ts, decode.ts, palette.ts, labels.ts, playback.ts)
+├── lib/ (api.ts, types.ts, decode.ts, palette.ts, labels.ts, playback.ts,
+│         seed.ts, raster.ts, format.ts, chart.ts, heat.ts, results.ts)   # Lógica pura (D38, D47)
 └── tests/
 ```
 
@@ -278,7 +281,7 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 - **Paro:** `MAX_GENERATIONS`, o `PATIENCE` generaciones sin que el mejor (según Deb) mejore más de `IMPROVEMENT_EPS`, o `TIMEOUT_S` (se devuelve lo mejor encontrado con `stop_reason = "timeout"`).
 - **Historial por generación:** aptitud mejor/promedio/peor, proporción de factibles y, **solo cuando cambia el mejor**, sus apiarios.
 - **Archivo:** se conservan **todos** los individuos únicos (por configuración decodificada) vistos en la corrida, para el top 3 (D21: con solo los 50 mejores, al converger la población casi siempre quedaba una sola configuración distinta).
-- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` (nunca en la API).
+- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` y `timeout_s=None` desactiva el límite de `TIMEOUT_S` (D60); la API usa los valores por defecto.
 
 ### 5.7 Tres mejores distintos (`selection.py`)
 
@@ -286,8 +289,8 @@ De todos los individuos únicos de la corrida, ordenados por Deb (D21), se toma 
 
 ### 5.8 Referencias (`baselines.py`, solo para experimentos)
 
-- **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización y conserva el mejor según Deb.
-- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
+- **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización (`random_individual_genes` del AG) y el RNG `baseline_rng(seed, k)`, y conserva el mejor según Deb (en empate, el primero) (D60).
+- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones. Es determinista: se ejecuta una vez por mapa (D60).
 
 ## 6. Contrato de la API (compartido backend ↔ frontend)
 
@@ -431,6 +434,9 @@ Regla: ningún commit del motor sin `pytest -m "not slow"` en verde.
 
 ### 8.2 Frontend (Vitest)
 
+- Configuración (D31): entorno `node`, pruebas en `tests/**/*.test.ts`; jsdom y Testing Library se agregan (con autorización) cuando haya componentes que probar. Mientras tanto, la lógica vive en `lib/` y los componentes se verifican en el navegador (D39).
+- *Fixtures* (D40): respuestas reales de la semilla 4821 en `tests/fixtures/`, generadas con el backend (`TestClient`) en la versión del motor indicada en cada archivo; las pruebas verifican que cumplen la forma de la sección 6.
+- `palette.ts`: los colores coinciden con la sección 10.3.
 - `decode.ts`: base64 → `Uint8Array` con forma correcta.
 - `playback.ts`: el reductor de reproducción (play, pausa, ir a generación, velocidad) respeta los límites.
 - Tipos de `lib/types.ts` alineados con la sección 6 (revisión manual al cambiar el contrato).
@@ -440,18 +446,25 @@ Regla: ningún commit del motor sin `pytest -m "not slow"` en verde.
 
 Se ejecuta **localmente**. Semillas de mapa 1001–1010; 30 corridas por método y mapa; métodos: AG, aleatoria y voraz, con presupuesto `EVAL_BUDGET`. Salidas: `results/experiments.csv` (una fila por corrida) y `results/summary.md` (tabla por mapa y global con las métricas de `01-propuesta.md` §11).
 
+Detalles (D60):
+- Los tres métodos comparten las capas y `B_alc` de cada mapa.
+- AG: corrida `k` con `ga_rng(seed, k)`, criterios de paro de producción más `max_evaluations = EVAL_BUDGET` y sin límite de tiempo (`timeout_s=None`). Aleatoria: 30 corridas con `baseline_rng(seed, k)`. Voraz: una corrida por mapa (determinista).
+- Generación al 95 % (solo AG): primera generación con el mejor factible y `best ≥ 0.95 · best final`.
+- Criterio: el AG supera a la aleatoria con media mayor y Mann–Whitney unilateral p < 0.05; iguala o supera a la voraz si su media es ≥ al valor de la voraz. Éxito: aleatoria en todos los mapas y voraz en más de la mitad.
+- Uso: `python scripts/run_experiments.py [--seeds 1001-1010] [--runs 30] [--budget 30000] [--workers N] [--out results]`; `--summary-only` reconstruye `summary.md` desde el CSV. Los procesos se crean con `spawn` (mismo comportamiento en Windows y Linux).
+
 ## 10. Frontend
 
 ### 10.1 Flujo de la página
 
-1. Al cargar: `GET /api/parameters` (guarda `engine_version` para el parámetro `v`) y una semilla aleatoria.
-2. **Generar mapa:** `GET /api/map` → dibuja zonas en el canvas.
-3. **Ejecutar algoritmo:** `GET /api/run` → indicador de carga → reproducción animada desde la generación 0.
-4. Pestañas *Mejor 1/2/3* y capas *Zonas / Calor de pecoreo* una vez terminada (o pausada) la reproducción.
+1. Al cargar: `GET /api/parameters` (guarda `engine_version` para el parámetro `v`) y una semilla aleatoria en 0–999 999, sorteada en el cliente (D34); su mapa se genera automáticamente (D33).
+2. **Generar mapa:** `GET /api/map` → dibuja zonas en el canvas. El campo de semilla acepta todo el dominio `[0, 2^31 − 1]` y se valida antes de pedir el mapa.
+3. **Ejecutar algoritmo:** `GET /api/run` con la semilla del mapa visible (D41) → indicador de carga con contador de segundos, «Cancelar» y límite de 60 s en el cliente (D42) → reproducción animada desde la generación 0, a 20 generaciones/s en 1× (D43). Generar otro mapa descarta la corrida.
+4. Pestañas «Gen. *g*» + *Mejor 1/2/3* y capas *Zonas / Calor de pecoreo* una vez terminada (o pausada) la reproducción. Al terminar se selecciona *Mejor 1*; al pausar a mitad, sigue «Gen. *g*»; «Reproducir» vuelve a «Gen. *g*». La capa de calor solo existe para *Mejor 1/2/3* (D50, D51). Con `prefers-reduced-motion: reduce`, la corrida no se reproduce sola: llega a la última generación con *Mejor 1* seleccionada (D56).
 
 ### 10.2 Componentes
 
-`Header` (wordmark Hexplore en dos tonos) · `ConfigPanel` (semilla + botón aleatorio + parámetros de solo lectura) · `MapCanvas` (canvas de zonas o calor + capa SVG de apiarios con radio de 2 km) · `SolutionTabs` · `ResultsPanel` (indicadores + `ApiaryTable`) · `EvolutionChart` (SVG propio: mejor, promedio, peor y marcador de generación) · `PlaybackControls` (reproducir/pausar, barra de generación, velocidad 1×/2×/4×).
+`Header` (wordmark Hexplore en dos tonos) · `ConfigPanel` (semilla + botón aleatorio + semillas de ejemplo 4821, 1001 y 1007, D57 + parámetros de solo lectura: los 7 de `visible` con etiqueta, valor y texto de ayuda visible, D37) · `MapCanvas` (canvas de zonas o calor + capa SVG de apiarios con radio de 2 km; canvas de 200 × 200 px escalado con `image-rendering: pixelated` y SVG con `viewBox` en metros, D35) · `MapLegend` (zonas con color, etiqueta y % del mapa, D36) · `SolutionTabs` (Gen. *g* + Mejor 1/2/3, D50) · `ResultsPanel` (indicadores + `ApiaryTable`; bajo el mapa, D52) · `HeatLegend` (barra de la rampa de calor, D51) · `EvolutionChart` (SVG propio: mejor, promedio, peor y marcador de generación; eje Y según los datos, no [0, 1]; segunda gráfica con la proporción de factibles, D45) · `PlaybackControls` (reproducir/pausar, avanzar/retroceder una generación, barra de generación, velocidad 1×/2×/4×) · `ApiaryMarkers` (mejor vigente en la generación actual, con área ∝ colmenas y círculo de radio `lambda_km`, D44) · `EvolutionPanel` (espera, error, gráficas, controles y resumen de la corrida). Desde 1280 px, tres columnas: configuración, mapa y evolución (D46).
 
 ### 10.3 Paleta y tipografía
 
@@ -465,7 +478,10 @@ Se ejecuta **localmente**. Semillas de mapa 1001–1010; 30 corridas por método
 | Marcador de apiario | `#F2B544` sobre `#1F1D18` |
 
 Zonas (código → color): 0 `#2F6B3A` · 1 `#7E9B4E` · 2 `#C9D88A` · 3 `#E0913A` · 4 `#E9DFB8` · 5 `#9A968C` · 6 `#5B9BD5` · 7 `#4A4740`.
-Tipografía: Inter (texto) y Space Grotesk (títulos y cifras), con `next/font`.
+Calor de pecoreo (D51): rampa sobre el valor cuantizado de `heatmap` — 0 `#F7F5EF` (sin demanda) · 128 `#F2B544` (demanda = floración) · 192 `#B45309` · 255 `#5C2604` (≥ 2, saturada), con interpolación lineal entre paradas; encima, las celdas finas de zona urbana, agua y camino conservan su color de zona.
+Tipografía: Inter (texto) y Space Grotesk (títulos y cifras), con `next/font/local` y los archivos `.woff2` variables (subconjunto latino, licencia OFL) versionados en `app/fonts/` (D27).
+
+Fuente única de los colores (D30): los de la interfaz son *tokens* de Tailwind en `@theme` de `app/globals.css` (`bg`, `panel`, `border`, `ink`, `ink-muted`, `accent`, `accent-dark`, `marker`, `marker-ink`); los de zonas y del marcador, para canvas y SVG, viven en `lib/palette.ts`.
 
 ### 10.4 Etiquetas (interfaz en español)
 
@@ -482,17 +498,34 @@ Tipografía: Inter (texto) y Space Grotesk (títulos y cifras), con `next/font`.
 
 Zonas: Vegetación nativa · Matorral · Cultivo de bajo insumo · Agricultura intensiva · Pastizal · Zona urbana · Agua · Camino.
 
+Indicadores de la solución (D54; precisión al mostrar según D53: aptitud y violación con 4 decimales, MXN sin decimales, kg con 1 decimal, fracciones en % con 1 decimal, distancias y posición en km con 1 decimal):
+
+| Clave | Etiqueta | Texto de ayuda |
+|---|---|---|
+| `fitness` | Aptitud | Sin tope en 1 (D22) |
+| `feasible` / `violation` | Factible | Sí / No (violación) |
+| `net_profit_mxn` | Beneficio neto (MXN/temporada) | Venta de miel menos costos de colmenas y apiarios |
+| `honey_kg` | Miel total (kg) | Por temporada |
+| `active_apiaries` | Apiarios activos | |
+| `total_hives` | Colmenas | |
+| `exposure` | Exposición | Miel de zonas con agroquímicos |
+| `access_distance_m` | Distancia de acceso | Promedio al camino más cercano |
+| `competition` | Competencia | Sobrecarga en celdas compartidas por 2 o más apiarios |
+| `overload` | Sobrecarga | Límite: `s_max` de `/api/parameters` |
+
+Columnas de `ApiaryTable`: Apiario · Posición (km, bajo el ID para que la tabla quepa sin desplazamiento) · Colmenas · Miel (kg) · Exposición · Distancia a camino · Miel compartida (proviene de celdas con 2 o más apiarios). En el mapa, cada apiario de la solución elegida lleva su ID (D55).
+
 ### 10.5 Accesibilidad y estilo
 
-Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles ≥ 44 px; el mapa con `role="img"` y descripción; la página funciona en móvil (paneles apilados). Sin emojis, sin degradados decorativos.
+Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles ≥ 44 px; el mapa con `role="img"` y descripción; la página funciona en móvil (paneles apilados). Sin emojis, sin degradados decorativos. Una región `aria-live` anuncia los cambios de estado (mapa listo, corrida lista, reproducción terminada); se respeta `prefers-reduced-motion` (D56). Verificación con axe-core (WCAG 2.2 AA) sin violaciones.
 
 ## 11. Despliegue
 
 - **Backend (`hexplore-backend` → https://hexplore-backend.vercel.app):** Framework Preset de Vercel = FastAPI, que sirve el objeto `app` de `app.py`; Python 3.12 (`.python-version`). Vercel instala las dependencias desde `[project].dependencies` de `pyproject.toml` (si existe, ignora `requirements.txt`), así que ahí van fijadas las de producción, idénticas a `requirements.txt` (D18; lo verifica `tests/test_dependencies.py`).
-- **Frontend (`hexplore-frontend` → https://hexplore-frontend.vercel.app):** variable de entorno `BACKEND_URL=https://hexplore-backend.vercel.app` (en Preview puede apuntar a la URL de vista previa del backend); `next.config.ts` con `rewrites` de `/api/:path*` a `${BACKEND_URL}/api/:path*`.
+- **Frontend (`hexplore-frontend` → https://hexplore-frontend.vercel.app):** Framework Preset = Next.js; variable de entorno `BACKEND_URL=https://hexplore-backend.vercel.app` en Production y Preview (las vistas previas del backend tienen Vercel Authentication, así que Preview también apunta a producción); `next.config.ts` con `rewrites` de `/api/:path*` a `${BACKEND_URL}/api/:path*`. Si `BACKEND_URL` falta en Vercel, el build falla con un mensaje claro; en local y en pruebas se usa `http://localhost:8000` (D29). Node 24 por `engines` de `package.json` (D28).
 - **Orden de despliegue ante un cambio de contrato:** primero el backend, con cambios compatibles hacia atrás (campos nuevos, nunca quitar ni renombrar); después el frontend.
 - Ramas en cada repositorio: `main` = producción; `develop` = vista previa. Ver `03-flujo-de-trabajo.md`.
-- Antes de una presentación: abrir la app una vez para evitar el arranque en frío y precargar las semillas de demostración.
+- Antes de una presentación: abrir la app una vez para evitar el arranque en frío y precargar las semillas de demostración **4821, 1001 y 1007** (D57) pidiendo una vez `/api/run` de cada una (comandos en el README del frontend).
 
 ## 12. Convenciones de código
 
@@ -529,3 +562,39 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D22 | La aptitud normaliza el beneficio con `B_alc` (beneficio alcanzable estimado), sin tope | `B_ref` era ~5 veces lo alcanzable y la aptitud premiaba soluciones diminutas; con `B_alc` el AG supera a la aleatoria y a la voraz en 11 de 11 mapas |
 | D23 | Detalles de `/api/run` y `/api/parameters`: `elapsed_ms` total, desempate de IDs, `scale_max` fijo 2.0, precisión, caché de 16 mapas | Resolver ambigüedades de §6.2 y §6.4 |
 | D24 | `MAX_GENERATIONS = 200` (antes 300) | Acota el peor caso de `/api/run` en Vercel (~8.6 s) sin pérdida medible de aptitud |
+| D25 | Next.js 16.5 + React 19.3 desde la plantilla oficial | Versión estable vigente; menos divergencia con la documentación de Next |
+| D26 | TypeScript 5.9 (no 7.x) | Compatibilidad con el plugin de tipos de Next |
+| D27 | Fuentes con `next/font/local` y archivos versionados | El build no depende de Google Fonts y es reproducible |
+| D28 | Node 24 por `.nvmrc` y `engines` | Vercel usa la misma versión que local sin cambiar su configuración |
+| D29 | `BACKEND_URL` obligatoria en Vercel; `localhost:8000` en local | Un despliegue sin backend falla al compilar, no en silencio |
+| D30 | Colores de la interfaz en `@theme`; zonas y marcador en `lib/palette.ts` | Una sola fuente por uso (CSS o canvas) |
+| D31 | Vitest en entorno `node`, pruebas en `tests/` | Sin dependencias de DOM hasta que haya componentes |
+| D32 | `AGENTS.md` de Next.js versionado tal cual | `next dev` lo regenera; versionarlo deja el árbol limpio |
+| D33 | El mapa de la semilla inicial se genera al cargar | La página nunca muestra un mapa vacío; `/api/map` es rápido y queda en caché |
+| D34 | Semilla aleatoria en 0–999 999, sorteada en el cliente | Fácil de leer y dictar; sin diferencias de hidratación |
+| D35 | Canvas de 200 × 200 px pixelado + SVG en metros | Celdas nítidas a cualquier tamaño; coordenadas del contrato sin conversión |
+| D36 | Componente `MapLegend` | El mapa no se entiende sin leyenda |
+| D37 | Parámetros `visible` con ayuda visible; `internal` ocultos | Accesible en móvil y sin saturar el panel |
+| D38 | `seed.ts`, `raster.ts` y `format.ts` en `lib/` | Lógica pura probada sin DOM |
+| D39 | Componentes sin pruebas de DOM por ahora | Sin dependencias nuevas; verificación en el navegador |
+| D40 | *Fixtures* generadas con el backend local | Deterministas e idénticas a producción, sin red |
+| D41 | `/run` usa la semilla del mapa visible | El resultado siempre corresponde al mapa que se ve |
+| D42 | Espera de `/run` con contador, «Cancelar» y límite de 60 s | La primera corrida tarda 8–12.5 s en producción |
+| D43 | Reproducción a 20 generaciones/s en 1× | Una corrida completa dura ≈10 s |
+| D44 | Mejor vigente por generación, área ∝ colmenas, radio `lambda_km` | Muestra cómo cambia la mejor solución sin valores fijos en el código |
+| D45 | Aptitud con eje según los datos + gráfica de factibles | La aptitud no está acotada a 1 (D22) y la factibilidad explica la curva del mejor (D20) |
+| D46 | Tres columnas desde 1280 px | Mapa y gráficas visibles a la vez durante la reproducción |
+| D47 | `playback.ts` y `chart.ts` como lógica pura | Probadas sin DOM |
+| D48 | *Fixture* `run-4821.json` | Mismo método que D40 |
+| D49 | jsdom sigue diferido | Sin dependencias nuevas |
+| D50 | Pestañas «Gen. *g*» + Mejor 1/2/3 | Pausar a mitad no salta a la solución final |
+| D51 | Rampa de calor en tonos de miel + urbana, agua y caminos encima | Se lee como intensidad sin confundirse con el agua; conserva la referencia del mapa |
+| D52 | `ResultsPanel` bajo el mapa | La tabla necesita ancho; la evolución sigue visible a un lado |
+| D53 | Precisión al mostrar | Cifras legibles; el API conserva la precisión de D23 |
+| D54 | Etiquetas de indicadores y tabla | Faltaban en §10.4 |
+| D55 | IDs de apiario en el mapa | Relaciona la tabla con el mapa |
+| D56 | Con movimiento reducido, la corrida llega al final con Mejor 1 | Respeta la preferencia del sistema sin ocultar resultados |
+| D57 | Semillas de demostración 4821, 1001 y 1007 | Precargables y accesibles con un clic al presentar |
+| D58 | Ícono propio `app/icon.svg` | Identidad en la pestaña; evita el 404 de `/favicon.ico` |
+| D59 | `vitest.config.mts` | Quita el aviso de Vite sobre ESM en un paquete CommonJS |
+| D60 | Detalles de la evaluación experimental: AG con paro de producción + tope de evaluaciones y sin límite de tiempo, voraz una vez por mapa, generación al 95 %, Mann–Whitney | Resolver ambigüedades de §5.8, §9 y `01-propuesta.md` §11 sin cambiar `/api/run` |

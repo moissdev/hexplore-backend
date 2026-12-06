@@ -286,3 +286,24 @@ def test_ga_beats_random_search_with_the_same_evaluations(seed: int) -> None:
         if best_random is None or deb_better(score, best_random):
             best_random = score
     assert deb_better(result.top[0].score, best_random)
+
+
+# --- Experiment switches (D60) ------------------------------------------------------
+
+
+def test_run_ga_without_timeout_ignores_the_clock(small: None, layers: EvalLayers) -> None:
+    ticks = iter(range(0, 10_000, int(TIMEOUT_S) + 1))
+    result = ga.run_ga(SEED, layers, run=0, clock=lambda: next(ticks), timeout_s=None)
+    assert result.stop_reason == "max_generations"
+    assert result.generations_run == 12
+
+
+def test_run_ga_budget_stops_before_exceeding(
+    monkeypatch: pytest.MonkeyPatch, layers: EvalLayers
+) -> None:
+    monkeypatch.setattr(ga, "POP_SIZE", 20)
+    monkeypatch.setattr(ga, "MAX_GENERATIONS", 50)
+    monkeypatch.setattr(ga, "PATIENCE", 1_000)
+    result = ga.run_ga(SEED, layers, run=0, max_evaluations=100, timeout_s=None)
+    assert result.stop_reason == "budget"
+    assert result.evaluations <= 100

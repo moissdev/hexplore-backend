@@ -1,14 +1,48 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M3 · AG
-- Último checkpoint terminado: C3.3 (pendiente: verificación final en producción tras el PR de M3)
-- Siguiente checkpoint: C5.1 (C4.x corresponde al frontend)
+- Milestone: M5 · Evaluación experimental (C5.1 terminado; criterio de M5 cumplido)
+- Último checkpoint terminado: C5.1
+- Siguiente checkpoint: cierre de M5 (PR `develop` → `main`); después C6.1 (M6, sesión de Documentación). C5.2 (perfiles de pesos, D60) se omite por ahora por decisión de Moisés
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.11 · 03 v1.0
-- Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
+- Versiones de documentos: 01 v1.1 · 02 v1.17 · 03 v1.0 · DECISIONS D1–D60
+- Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-06 · C5.1
+- Hecho: `hexplore_engine/baselines.py` con `random_search` (`EVAL_BUDGET` cromosomas con la distribución inicial del AG y `baseline_rng(seed, k)`) y `greedy_search` (submalla cada 4 celdas, apiarios de 20 colmenas, ajuste en {5…60}, comparación de Deb, determinista); `run_ga(..., timeout_s=None)` para experimentos (por defecto `TIMEOUT_S`); `scripts/run_experiments.py` (procesos con `spawn`, `--seeds`, `--runs`, `--budget`, `--workers`, `--out`, `--summary-only`) que escribe `results/experiments.csv` y `results/summary.md`; sección del README. 27 pruebas nuevas (`tests/test_baselines.py`, `tests/test_run_experiments.py` y 2 en `tests/test_ga.py`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 317 pruebas en verde; `pytest -m slow` con 66 en verde. `/api/run` de 4821 y 1001 da el mismo JSON (sin `elapsed_ms`) que en `develop`: no cambian resultados ni `ENGINE_VERSION`, así que no hace falta issue cross-repo.
+- Resultados (mapas 1001–1010, 30 corridas, 30 000 evaluaciones; 40.6 min con 2 procesos en el contenedor de Claude):
+  - AG 0.8362 ± 0.0283, aleatoria 0.6407 ± 0.0343, voraz 0.7745 ± 0.0632 (media de los 10 valores); 100 % de corridas factibles en los tres métodos.
+  - El AG supera a la aleatoria en 10 de 10 mapas (Mann–Whitney p < 0.0001) e iguala o supera a la voraz en 10 de 10 (80–100 % de sus corridas por mapa). Criterio de éxito de `01-propuesta.md` §11 cumplido.
+  - El AG usa en promedio 15 648 evaluaciones (214 corridas paran por paciencia y 86 en 200 generaciones) frente a 30 000 de la aleatoria; alcanza el 95 % de su aptitud final en la generación 41.8 de media.
+  - Mejor solución media del AG: 4.3 apiarios y 91.5 colmenas, con 19 129 MXN de beneficio (voraz: 16 876 MXN).
+- Decisiones: D60 (detalles de la evaluación experimental). `02-tecnico.md` pasa a v1.17 (§5.6, §5.8, §9 y §13).
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.17 y `DECISIONS.md` (D60) al repositorio del frontend (sesión de Documentación) y subir `02-tecnico.md` v1.17 al proyecto de Claude. Con C5.1 se cumple el criterio de M5: corresponde el PR de milestone `develop` → `main`.
+- Notas: los perfiles de pesos («análisis adicional» de `01-propuesta.md` §11) quedaban para un C5.2 opcional, porque requieren pesos aprobados y parametrizar `fitness` sin cambiar la API. Moisés decidió omitirlo por ahora.
+- Siguiente paso concreto: PR de M5 (`develop` → `main`) y después C6.1 (M6, Documentación).
+
+### 2026-12-06 · Sincronización de documentos tras M4 (frontend)
+- Hecho: `docs/02-tecnico.md` pasa de v1.11 a v1.16 y `docs/DECISIONS.md` de D1–D24 a D1–D59, copiados sin modificar desde `hexplore-frontend/docs/` (`main` del frontend = PR #8, M4 cerrado). `01-propuesta.md` (v1.1) y `03-flujo-de-trabajo.md` (v1.0) ya eran idénticos byte a byte en ambos repositorios; no se tocaron.
+- Alcance: D25–D59 son decisiones del frontend. Los cambios de `02-tecnico.md` están en §1, §3.2, §8.2, §10.1–§10.5, §11 y §13; §4 (constantes), §5 (motor) y §6 (contrato) no cambian, así que no hay cambios de código ni de `ENGINE_VERSION`.
+- Verificado: con Python 3.12, `ruff check .` sin errores y `pytest -m "not slow"` con 290 pruebas en verde (incluida la que compara `config.py` con el bloque de §4).
+- Pendientes de sincronización: ninguno (el proyecto de Claude ya tiene `02-tecnico.md` v1.16).
+- Siguiente paso concreto: C5.1, `baselines.py` (§5.8) y `scripts/run_experiments.py` (§9).
+
+### 2026-12-06 · Cierre de M3 (verificación en producción)
+- Despliegue: `main` = PR #14 (`0b41c6b`), despliegue de producción `dpl_J5emJ3…` en `READY` (región `iad1`); `develop` y `main` coinciden con lo verificado en C3.3.
+- Producción (https://hexplore-backend.vercel.app), medida con el conector de Vercel (el contenedor de Claude no alcanza el dominio desde la terminal, así que `scripts/benchmark.py` no se pudo ejecutar contra producción desde ahí):
+  - `/api/health` y `/api/parameters`: 200; `max_generations: 200`.
+  - `/api/map?seed=1007`: 200, 53 KB, `Cache-Control: public, immutable`.
+  - `/api/run` (tiempo del motor, peticiones en secuencia): 1001 → 7.9 s (paciencia, 126 generaciones); 4821 → 10.5–11.7 s; 1007 → 11.9–12.5 s (ambas en el tope de 200). Mejor aptitud idéntica a la local (0.821 / 0.9271 / 0.8948). Respuestas de 53–69 KB.
+  - Caché del CDN: la segunda petición idéntica responde con `x-vercel-cache: HIT` y el mismo cuerpo.
+- Hallazgo: con el mismo código, la instancia de producción es ~1.35 veces más lenta que la vista previa de C3.3 (1007: 11.9 frente a 8.8 s; 4821: 10.5 frente a 7.6 s), medidas en secuencia y a la misma hora. `get_deployment` no muestra diferencias de configuración (misma región y tipo de función). Peticiones en paralelo a la misma instancia empeoran los tiempos (Fluid compute comparte CPU).
+- Evaluación contra §7: todas las respuestas quedan bajo el corte de 25 s; las semillas que llegan al tope de 200 generaciones superan el objetivo de 10 s en producción (≤ 12.5 s). Mitigaciones vigentes: caché inmutable del CDN (cada semilla se calcula una sola vez) y precarga de las semillas de demostración antes de presentar (§11). Si se requiere cumplir 10 s en producción, opciones a decidir: `MAX_GENERATIONS = 150` (requiere medir la pérdida de aptitud) o una función de Vercel con más CPU (cambio de configuración que requiere autorización y puede depender del plan).
+- Hecho: `README.md` con URL de producción, endpoints, tiempos y uso de `scripts/benchmark.py`.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.11 y `DECISIONS.md` (D13–D24) al repositorio del frontend antes de su sesión (el proyecto de Claude ya tiene `01` v1.1 y `02` v1.11).
+- Pendiente para Moisés (opcional): `python scripts/benchmark.py --base-url https://hexplore-backend.vercel.app` desde su máquina para medir el tiempo total (red y arranque en frío incluidos).
+- Siguiente paso concreto: sesión de Frontend (C0.2: el repositorio del frontend solo tiene README.md; después C4.1 usando moissdev/hexplore-frontend#1); en este repositorio, C5.1 (`baselines.py` y `run_experiments.py`).
 
 ### 2026-12-05 · C3.3
 - Medición previa en la vista previa de Vercel (`develop`, C3.2) con el conector de Vercel: `/api/health` y `/api/parameters` 200; `/api/run` 200 para 1001 / 4821 / 1007 en 5.1 / 9.1 / **10.9 s** (~1.3 veces más lento que en local), con JSON idéntico al local (determinismo entre entornos) y `Cache-Control: public, immutable` (Vercel consume `s-maxage`).
