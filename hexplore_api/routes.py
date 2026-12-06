@@ -39,11 +39,13 @@ ERRORS = {500: {"model": ErrorResponse, "description": "MAP_GENERATION_FAILED or
 
 @lru_cache(maxsize=MAP_CACHE_SIZE)
 def prepared_map(seed: int) -> tuple[MapResult, EvalLayers]:
-    """Map, evaluation layers and B_alc of a seed, reused across requests (D23)."""
+    """Map and evaluation layers of a seed, reused across requests (D23).
+
+    B_alc is a lazy property of the layers: /api/run computes it on first use and it stays
+    cached on the same object, so /api/map does not pay for it.
+    """
     result = generate_map(seed)
-    layers = build_layers(result.grid)
-    _ = layers.b_alc  # computed once here so that cached entries are complete
-    return result, layers
+    return result, build_layers(result.grid)
 
 
 @router.get("/health", response_model=HealthResponse)

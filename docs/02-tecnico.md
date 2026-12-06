@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.10 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.11 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -180,7 +180,7 @@ W_PROFIT, W_EXPOSURE, W_ACCESS, W_COMPETITION = 0.55, 0.20, 0.15, 0.10
 
 # AG
 N_MAX = 12;  C_MAX = 60
-POP_SIZE = 100;  MAX_GENERATIONS = 300;  PATIENCE = 50;  IMPROVEMENT_EPS = 1e-6
+POP_SIZE = 100;  MAX_GENERATIONS = 200;  PATIENCE = 50;  IMPROVEMENT_EPS = 1e-6
 P_CROSSOVER = 0.9;  BLX_ALPHA = 0.5
 SIGMA_XY_M = 500.0;  SIGMA_HIVES = 3.0     # prob. de mutación por gen = 1/36
 P_SWITCH_OFF = 0.05;  P_SWITCH_ON = 0.05
@@ -316,7 +316,7 @@ Valores que la interfaz muestra en modo de solo lectura. Salen de `config.py`: `
     "map_size_m": 20000, "fine_cell_m": 100, "eval_cell_m": 200,
     "s_max": 0.2, "urban_safety_m": 500, "risk_buffer_m": 1000,
     "weights": { "profit": 0.55, "exposure": 0.2, "access": 0.15, "competition": 0.1 },
-    "n_max": 12, "c_max": 60, "pop_size": 100, "max_generations": 300, "patience": 50
+    "n_max": 12, "c_max": 60, "pop_size": 100, "max_generations": 200, "patience": 50
   }
 }
 ```
@@ -409,7 +409,7 @@ Genera (o reutiliza) el mapa de la semilla y ejecuta el AG. No devuelve el mapa 
 | Dibujo del mapa (frontend) | < 100 ms | — |
 | Animación de la evolución | 60 cuadros/s | Solo se redibujan marcadores y gráficas |
 
-Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`).
+Si el despliegue no cumple, primer ajuste: `POP_SIZE = 80` (registrar en `DECISIONS.md`). **Aplicado en su lugar (D24):** `MAX_GENERATIONS = 200`. En Vercel, `/api/run` resultó ~1.3 veces más lento que en local y llegó a 10.9 s; con el tope, el peor caso estimado baja a ~8.6 s sin pérdida de aptitud (≤ 0.0003 en 1 de 11 mapas). `POP_SIZE = 80` bajaba el tiempo medio pero no el peor caso. Medición: `python scripts/benchmark.py --base-url <URL>`.
 
 ## 8. Estrategia de pruebas
 
@@ -528,3 +528,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D21 | Top 3 elegido entre todos los individuos únicos; se elimina `ARCHIVE_SIZE` | Con 50 entradas, la población convergida dejaba una sola configuración distinta |
 | D22 | La aptitud normaliza el beneficio con `B_alc` (beneficio alcanzable estimado), sin tope | `B_ref` era ~5 veces lo alcanzable y la aptitud premiaba soluciones diminutas; con `B_alc` el AG supera a la aleatoria y a la voraz en 11 de 11 mapas |
 | D23 | Detalles de `/api/run` y `/api/parameters`: `elapsed_ms` total, desempate de IDs, `scale_max` fijo 2.0, precisión, caché de 16 mapas | Resolver ambigüedades de §6.2 y §6.4 |
+| D24 | `MAX_GENERATIONS = 200` (antes 300) | Acota el peor caso de `/api/run` en Vercel (~8.6 s) sin pérdida medible de aptitud |

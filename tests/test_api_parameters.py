@@ -35,7 +35,7 @@ def test_parameters_match_contract_and_config() -> None:
             "n_max": 12,
             "c_max": 60,
             "pop_size": 100,
-            "max_generations": 300,
+            "max_generations": 200,
             "patience": 50,
         },
     }

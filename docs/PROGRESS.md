@@ -2,13 +2,24 @@
 
 ## Estado actual
 - Milestone: M3 · AG
-- Último checkpoint terminado: C3.2
-- Siguiente checkpoint: C3.3
+- Último checkpoint terminado: C3.3 (pendiente: verificación final en producción tras el PR de M3)
+- Siguiente checkpoint: C5.1 (C4.x corresponde al frontend)
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.10 · 03 v1.0
+- Versiones de documentos: 01 v1.1 · 02 v1.11 · 03 v1.0
 - Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-05 · C3.3
+- Medición previa en la vista previa de Vercel (`develop`, C3.2) con el conector de Vercel: `/api/health` y `/api/parameters` 200; `/api/run` 200 para 1001 / 4821 / 1007 en 5.1 / 9.1 / **10.9 s** (~1.3 veces más lento que en local), con JSON idéntico al local (determinismo entre entornos) y `Cache-Control: public, immutable` (Vercel consume `s-maxage`).
+- Hecho: D24 (`MAX_GENERATIONS = 200`), `/api/map` ya no calcula `B_alc` (queda diferido para `/api/run` en la misma caché: `/map` pasa de ~0.5–0.9 s a ~0.14 s), `scripts/benchmark.py` (mide `/health`, `/parameters`, `/map` y `/run` contra §7 en local o producción; evita la caché del CDN con un `v` único; sin dependencias nuevas) y 11 pruebas nuevas (`tests/test_benchmark.py`). `02-tecnico.md` pasa a v1.11.
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 290 pruebas en verde; `pytest -m slow` con 66 en verde. `scripts/benchmark.py` contra `uvicorn` local: `/map` 0.14 s; `/run` 4821 / 1006 / 1007 / 1002 en 5.2–6.3 s (objetivo 10 s).
+- Estudio para D24 (11 mapas): `POP_SIZE = 80` bajaba el tiempo medio (4.7 → 3.9 s) pero no el peor caso (7.9 s, 300 generaciones) y perdió frente a la voraz en 1 mapa; `MAX_GENERATIONS = 200` baja el peor caso local de 7.2 a ~5.8 s con pérdida de aptitud ≤ 0.0003 en 1 de 11 mapas.
+- Decisiones: D24.
+- Coordinación: comentario en moissdev/hexplore-frontend#1 sobre `max_generations: 200`.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.11 y `DECISIONS.md` (D13–D24) al frontend; subir `02-tecnico.md` v1.11 al proyecto de Claude.
+- Pendiente: medir la vista previa de esta rama y, tras el PR de M3, producción (incluido el arranque en frío) con `python scripts/benchmark.py --base-url https://hexplore-backend.vercel.app`; registrar el resultado en la siguiente entrada.
+- Siguiente paso concreto: cerrar M3 (PR `develop` → `main`) y verificar producción; después, C5.1 (`baselines.py` y `run_experiments.py`).
 
 ### 2026-12-05 · C3.2
 - Hecho: `GET /api/run` (mapa, capas y `B_alc` reutilizados en una caché de 16 semillas; AG; top 3 con métricas, fichas por apiario y mapa de calor) y `GET /api/parameters` según §6.2 y §6.4; `serialize.py` (`run_to_dict`, `parameters_to_dict`, `quantize_heatmap`); esquemas Pydantic de ambos endpoints; manejador `INTERNAL_ERROR` (500 sin trazas); `HEATMAP_SCALE_MAX = 2.0`. 19 pruebas nuevas (18 rápidas y 1 `slow`).
