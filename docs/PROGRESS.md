@@ -1,14 +1,28 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M3 · AG
-- Último checkpoint terminado: C3.3 (pendiente: verificación final en producción tras el PR de M3)
+- Milestone: M3 · AG (cerrado y desplegado en producción)
+- Último checkpoint terminado: C3.3
 - Siguiente checkpoint: C5.1 (C4.x corresponde al frontend)
 - Versión del motor: 1.0.0
 - Versiones de documentos: 01 v1.1 · 02 v1.11 · 03 v1.0
 - Issues cross-repo abiertos: en el frontend, moissdev/hexplore-frontend#1 (interpretación de /api/run); en este repositorio, ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-06 · Cierre de M3 (verificación en producción)
+- Despliegue: `main` = PR #14 (`0b41c6b`), despliegue de producción `dpl_J5emJ3…` en `READY` (región `iad1`); `develop` y `main` coinciden con lo verificado en C3.3.
+- Producción (https://hexplore-backend.vercel.app), medida con el conector de Vercel (el contenedor de Claude no alcanza el dominio desde la terminal, así que `scripts/benchmark.py` no se pudo ejecutar contra producción desde ahí):
+  - `/api/health` y `/api/parameters`: 200; `max_generations: 200`.
+  - `/api/map?seed=1007`: 200, 53 KB, `Cache-Control: public, immutable`.
+  - `/api/run` (tiempo del motor, peticiones en secuencia): 1001 → 7.9 s (paciencia, 126 generaciones); 4821 → 10.5–11.7 s; 1007 → 11.9–12.5 s (ambas en el tope de 200). Mejor aptitud idéntica a la local (0.821 / 0.9271 / 0.8948). Respuestas de 53–69 KB.
+  - Caché del CDN: la segunda petición idéntica responde con `x-vercel-cache: HIT` y el mismo cuerpo.
+- Hallazgo: con el mismo código, la instancia de producción es ~1.35 veces más lenta que la vista previa de C3.3 (1007: 11.9 frente a 8.8 s; 4821: 10.5 frente a 7.6 s), medidas en secuencia y a la misma hora. `get_deployment` no muestra diferencias de configuración (misma región y tipo de función). Peticiones en paralelo a la misma instancia empeoran los tiempos (Fluid compute comparte CPU).
+- Evaluación contra §7: todas las respuestas quedan bajo el corte de 25 s; las semillas que llegan al tope de 200 generaciones superan el objetivo de 10 s en producción (≤ 12.5 s). Mitigaciones vigentes: caché inmutable del CDN (cada semilla se calcula una sola vez) y precarga de las semillas de demostración antes de presentar (§11). Si se requiere cumplir 10 s en producción, opciones a decidir: `MAX_GENERATIONS = 150` (requiere medir la pérdida de aptitud) o una función de Vercel con más CPU (cambio de configuración que requiere autorización y puede depender del plan).
+- Hecho: `README.md` con URL de producción, endpoints, tiempos y uso de `scripts/benchmark.py`.
+- Pendientes de sincronización: copiar `01-propuesta.md` v1.1, `02-tecnico.md` v1.11 y `DECISIONS.md` (D13–D24) al repositorio del frontend antes de su sesión (el proyecto de Claude ya tiene `01` v1.1 y `02` v1.11).
+- Pendiente para Moisés (opcional): `python scripts/benchmark.py --base-url https://hexplore-backend.vercel.app` desde su máquina para medir el tiempo total (red y arranque en frío incluidos).
+- Siguiente paso concreto: sesión de Frontend (C0.2: el repositorio del frontend solo tiene README.md; después C4.1 usando moissdev/hexplore-frontend#1); en este repositorio, C5.1 (`baselines.py` y `run_experiments.py`).
 
 ### 2026-12-05 · C3.3
 - Medición previa en la vista previa de Vercel (`develop`, C3.2) con el conector de Vercel: `/api/health` y `/api/parameters` 200; `/api/run` 200 para 1001 / 4821 / 1007 en 5.1 / 9.1 / **10.9 s** (~1.3 veces más lento que en local), con JSON idéntico al local (determinismo entre entornos) y `Cache-Control: public, immutable` (Vercel consume `s-maxage`).
