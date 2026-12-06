@@ -5,7 +5,7 @@
 > - Todas las constantes numéricas viven en `hexplore_engine/config.py` (repositorio `hexplore-backend`) y deben coincidir con la sección 4 de este documento.
 > - Lo marcado como **[DECIDIR]** aún no está resuelto: pregunta antes de implementarlo.
 
-**Versión del documento:** 1.16 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
+**Versión del documento:** 1.17 · **Versión del motor al iniciar:** `ENGINE_VERSION = "1.0.0"`
 
 ---
 
@@ -281,7 +281,7 @@ Desempeño de referencia: ~0.16 ms por evaluación con 8 apiarios (medido). **No
 - **Paro:** `MAX_GENERATIONS`, o `PATIENCE` generaciones sin que el mejor (según Deb) mejore más de `IMPROVEMENT_EPS`, o `TIMEOUT_S` (se devuelve lo mejor encontrado con `stop_reason = "timeout"`).
 - **Historial por generación:** aptitud mejor/promedio/peor, proporción de factibles y, **solo cuando cambia el mejor**, sus apiarios.
 - **Archivo:** se conservan **todos** los individuos únicos (por configuración decodificada) vistos en la corrida, para el top 3 (D21: con solo los 50 mejores, al converger la población casi siempre quedaba una sola configuración distinta).
-- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` (nunca en la API).
+- **Detalles (D20):** ranuras inactivas iniciales en cualquier punto del mapa; torneo sin repetición; alineación voraz (pares activos primero) y 2 hijos BLX-α por cruce; mejora = pasar a factible, o bajar la violación o subir la aptitud más de `IMPROVEMENT_EPS`; `best` del historial = aptitud del mejor según Deb, `mean` y `worst` sobre toda la población; `generations_run` sin contar la generación 0; `evaluations` sin reevaluar élites; unicidad por configuración decodificada (sin límite de tamaño, D21); reloj monotónico solo para `elapsed_ms` y el *timeout*. Para experimentos, `max_evaluations` puede cortar la corrida con `stop_reason = "budget"` y `timeout_s=None` desactiva el límite de `TIMEOUT_S` (D60); la API usa los valores por defecto.
 
 ### 5.7 Tres mejores distintos (`selection.py`)
 
@@ -289,8 +289,8 @@ De todos los individuos únicos de la corrida, ordenados por Deb (D21), se toma 
 
 ### 5.8 Referencias (`baselines.py`, solo para experimentos)
 
-- **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización y conserva el mejor según Deb.
-- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones.
+- **Búsqueda aleatoria:** genera `EVAL_BUDGET` individuos con la misma distribución de inicialización (`random_individual_genes` del AG) y el RNG `baseline_rng(seed, k)`, y conserva el mejor según Deb (en empate, el primero) (D60).
+- **Heurística voraz:** candidatos = celdas no prohibidas en una submalla cada `GREEDY_GRID_STEP` (4) celdas. En cada paso evalúa agregar un apiario de `GREEDY_START_HIVES` (20) colmenas en cada candidato, conserva el mejor, luego ajusta sus colmenas en {5, 10, …, 60}. Se detiene cuando agregar un apiario no mejora (según Deb), al llegar a `N_MAX` o al agotar `EVAL_BUDGET` evaluaciones. Es determinista: se ejecuta una vez por mapa (D60).
 
 ## 6. Contrato de la API (compartido backend ↔ frontend)
 
@@ -446,6 +446,13 @@ Regla: ningún commit del motor sin `pytest -m "not slow"` en verde.
 
 Se ejecuta **localmente**. Semillas de mapa 1001–1010; 30 corridas por método y mapa; métodos: AG, aleatoria y voraz, con presupuesto `EVAL_BUDGET`. Salidas: `results/experiments.csv` (una fila por corrida) y `results/summary.md` (tabla por mapa y global con las métricas de `01-propuesta.md` §11).
 
+Detalles (D60):
+- Los tres métodos comparten las capas y `B_alc` de cada mapa.
+- AG: corrida `k` con `ga_rng(seed, k)`, criterios de paro de producción más `max_evaluations = EVAL_BUDGET` y sin límite de tiempo (`timeout_s=None`). Aleatoria: 30 corridas con `baseline_rng(seed, k)`. Voraz: una corrida por mapa (determinista).
+- Generación al 95 % (solo AG): primera generación con el mejor factible y `best ≥ 0.95 · best final`.
+- Criterio: el AG supera a la aleatoria con media mayor y Mann–Whitney unilateral p < 0.05; iguala o supera a la voraz si su media es ≥ al valor de la voraz. Éxito: aleatoria en todos los mapas y voraz en más de la mitad.
+- Uso: `python scripts/run_experiments.py [--seeds 1001-1010] [--runs 30] [--budget 30000] [--workers N] [--out results]`; `--summary-only` reconstruye `summary.md` desde el CSV. Los procesos se crean con `spawn` (mismo comportamiento en Windows y Linux).
+
 ## 10. Frontend
 
 ### 10.1 Flujo de la página
@@ -590,3 +597,4 @@ Contraste ≥ 4.5:1 en texto; botones reales (`<button>`), objetivos táctiles �
 | D57 | Semillas de demostración 4821, 1001 y 1007 | Precargables y accesibles con un clic al presentar |
 | D58 | Ícono propio `app/icon.svg` | Identidad en la pestaña; evita el 404 de `/favicon.ico` |
 | D59 | `vitest.config.mts` | Quita el aviso de Vite sobre ESM en un paquete CommonJS |
+| D60 | Detalles de la evaluación experimental: AG con paro de producción + tope de evaluaciones y sin límite de tiempo, voraz una vez por mapa, generación al 95 %, Mann–Whitney | Resolver ambigüedades de §5.8, §9 y `01-propuesta.md` §11 sin cambiar `/api/run` |

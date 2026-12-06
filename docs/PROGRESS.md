@@ -1,14 +1,27 @@
 # Bitácora de avance — hexplore-backend
 
 ## Estado actual
-- Milestone: M5 · Evaluación experimental (en curso)
-- Último checkpoint terminado: C3.3 (M3 cerrado); documentos sincronizados con el frontend tras M4
-- Siguiente checkpoint: C5.1 (`baselines.py` y `run_experiments.py`)
+- Milestone: M5 · Evaluación experimental (C5.1 terminado; criterio de M5 cumplido)
+- Último checkpoint terminado: C5.1
+- Siguiente checkpoint: cierre de M5 (PR `develop` → `main`); después C6.1 (M6, sesión de Documentación). C5.2 (perfiles de pesos, D60) se omite por ahora por decisión de Moisés
 - Versión del motor: 1.0.0
-- Versiones de documentos: 01 v1.1 · 02 v1.16 · 03 v1.0 · DECISIONS D1–D59
-- Issues cross-repo abiertos: ninguno (moissdev/hexplore-frontend#1 se cerró tras C4.3)
+- Versiones de documentos: 01 v1.1 · 02 v1.17 · 03 v1.0 · DECISIONS D1–D60
+- Issues cross-repo abiertos: ninguno
 
 ## Entradas (la más reciente arriba)
+
+### 2026-12-06 · C5.1
+- Hecho: `hexplore_engine/baselines.py` con `random_search` (`EVAL_BUDGET` cromosomas con la distribución inicial del AG y `baseline_rng(seed, k)`) y `greedy_search` (submalla cada 4 celdas, apiarios de 20 colmenas, ajuste en {5…60}, comparación de Deb, determinista); `run_ga(..., timeout_s=None)` para experimentos (por defecto `TIMEOUT_S`); `scripts/run_experiments.py` (procesos con `spawn`, `--seeds`, `--runs`, `--budget`, `--workers`, `--out`, `--summary-only`) que escribe `results/experiments.csv` y `results/summary.md`; sección del README. 27 pruebas nuevas (`tests/test_baselines.py`, `tests/test_run_experiments.py` y 2 en `tests/test_ga.py`).
+- Verificado: con Python 3.12, `ruff check .` sin errores; `pytest -m "not slow"` con 317 pruebas en verde; `pytest -m slow` con 66 en verde. `/api/run` de 4821 y 1001 da el mismo JSON (sin `elapsed_ms`) que en `develop`: no cambian resultados ni `ENGINE_VERSION`, así que no hace falta issue cross-repo.
+- Resultados (mapas 1001–1010, 30 corridas, 30 000 evaluaciones; 40.6 min con 2 procesos en el contenedor de Claude):
+  - AG 0.8362 ± 0.0283, aleatoria 0.6407 ± 0.0343, voraz 0.7745 ± 0.0632 (media de los 10 valores); 100 % de corridas factibles en los tres métodos.
+  - El AG supera a la aleatoria en 10 de 10 mapas (Mann–Whitney p < 0.0001) e iguala o supera a la voraz en 10 de 10 (80–100 % de sus corridas por mapa). Criterio de éxito de `01-propuesta.md` §11 cumplido.
+  - El AG usa en promedio 15 648 evaluaciones (214 corridas paran por paciencia y 86 en 200 generaciones) frente a 30 000 de la aleatoria; alcanza el 95 % de su aptitud final en la generación 41.8 de media.
+  - Mejor solución media del AG: 4.3 apiarios y 91.5 colmenas, con 19 129 MXN de beneficio (voraz: 16 876 MXN).
+- Decisiones: D60 (detalles de la evaluación experimental). `02-tecnico.md` pasa a v1.17 (§5.6, §5.8, §9 y §13).
+- Pendientes de sincronización: copiar `02-tecnico.md` v1.17 y `DECISIONS.md` (D60) al repositorio del frontend (sesión de Documentación) y subir `02-tecnico.md` v1.17 al proyecto de Claude. Con C5.1 se cumple el criterio de M5: corresponde el PR de milestone `develop` → `main`.
+- Notas: los perfiles de pesos («análisis adicional» de `01-propuesta.md` §11) quedaban para un C5.2 opcional, porque requieren pesos aprobados y parametrizar `fitness` sin cambiar la API. Moisés decidió omitirlo por ahora.
+- Siguiente paso concreto: PR de M5 (`develop` → `main`) y después C6.1 (M6, Documentación).
 
 ### 2026-12-06 · Sincronización de documentos tras M4 (frontend)
 - Hecho: `docs/02-tecnico.md` pasa de v1.11 a v1.16 y `docs/DECISIONS.md` de D1–D24 a D1–D59, copiados sin modificar desde `hexplore-frontend/docs/` (`main` del frontend = PR #8, M4 cerrado). `01-propuesta.md` (v1.1) y `03-flujo-de-trabajo.md` (v1.0) ya eran idénticos byte a byte en ambos repositorios; no se tocaron.

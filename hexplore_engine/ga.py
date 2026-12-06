@@ -213,8 +213,13 @@ def run_ga(
     run: int | None = None,
     max_evaluations: int | None = None,
     clock: Callable[[], float] = time.perf_counter,
+    timeout_s: float | None = TIMEOUT_S,
 ) -> GAResult:
-    """Run the GA on a map's layers. ``run`` selects the experimental stream (§5.1)."""
+    """Run the GA on a map's layers. ``run`` selects the experimental stream (§5.1).
+
+    Experiments pass ``max_evaluations=EVAL_BUDGET`` and ``timeout_s=None`` so that a
+    busy machine cannot cut a run short (D60); the API keeps the defaults.
+    """
     start = clock()
     rng = ga_rng(seed, run)
     allowed = np.flatnonzero(~layers.prohibited.ravel())
@@ -260,7 +265,7 @@ def run_ga(
     stop_reason: StopReason = "max_generations"
 
     while generation < MAX_GENERATIONS:
-        if clock() - start >= TIMEOUT_S:
+        if timeout_s is not None and clock() - start >= timeout_s:
             stop_reason = "timeout"
             break
         children_needed = POP_SIZE - ELITE
