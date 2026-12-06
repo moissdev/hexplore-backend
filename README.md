@@ -48,6 +48,16 @@ python scripts/benchmark.py --base-url https://hexplore-backend.vercel.app
 
 Compara `/map` y `/run` con los presupuestos de `docs/02-tecnico.md` §7 y evita la caché del CDN con un `v` único.
 
+## Evaluación experimental
+
+```bash
+python scripts/run_experiments.py                              # mapas 1001–1010, 30 corridas, todos los núcleos
+python scripts/run_experiments.py --seeds 1001,1002 --runs 5 --workers 2 --out /tmp/prueba
+python scripts/run_experiments.py --summary-only               # rehace summary.md desde el CSV
+```
+
+Compara el AG con la búsqueda aleatoria y la heurística voraz (`docs/02-tecnico.md` §5.8 y §9, D60). Los resultados versionados están en `results/experiments.csv` y `results/summary.md`.
+
 ## Documentación
 
 - `docs/01-propuesta.md` — modelo del problema.
